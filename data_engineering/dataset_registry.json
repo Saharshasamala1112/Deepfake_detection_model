@@ -1,0 +1,836 @@
+{
+  "registry_version": "2.0",
+  "phase": "Phase 2 acquisition readiness",
+  "verification_date": "2026-11-28",
+  "policy": {
+    "downloads_performed": false,
+    "licences_accepted_on_user_behalf": false,
+    "access_requests_submitted": false,
+    "private_data_uploaded": false,
+    "note": "Source claims below are limited to what was read from the cited pages. UNVERIFIED means no authoritative licence text was confirmed."
+  },
+  "phase_2_5_inspection": {
+    "inspection_date": "2026-11-29",
+    "status": "BLOCKED",
+    "dataset_discovered": null,
+    "dataset_identity": "UNKNOWN",
+    "local_real_dataset_directories": [],
+    "annotation_files_found": [
+      "examples/synthetic_manifest.jsonl (synthetic software fixture, not research data)"
+    ],
+    "non_dataset_media_found": [
+      "examples/synthetic_files/*.png (12 generated flat-colour fixtures, 205-206 bytes each)",
+      "frontend-react/src/assets/hero.png (UI asset, 68 bytes)",
+      "outputs/indicdeepguard_upload_m7f1u1qj_gradcam.jpg (generated Grad-CAM artifact)"
+    ],
+    "inspection_scope": [
+      "repository tree excluding .git, frontend-react/node_modules and venv311",
+      "immediate parent workspace directory names only",
+      "repository symlinks (none relevant found)"
+    ],
+    "actions_performed": [
+      "read-only directory and file enumeration",
+      "registry status verification",
+      "checkpoint SHA-256 verification"
+    ],
+    "integration": "NOT IMPLEMENTED",
+    "blocking_reason": "No user-supplied real dataset, authoritative annotation, dataset-specific licence/consent documentation or identity/source grouping metadata was found. Integration was not attempted and no metadata was inferred.",
+    "required_manual_input": [
+      "Place the authorised dataset under an explicit local path and identify it by name/version.",
+      "Supply authoritative annotations with explicit labels, manipulation types, source-video IDs and identity/speaker tokens.",
+      "Supply dataset-specific licence/terms and consent documentation; repository LICENSE covers software only.",
+      "Supply or confirm existing train/validation/test assignments before split preparation."
+    ]
+  },
+  "status_vocabulary": [
+    "IMPLEMENTED AND TESTED",
+    "IMPLEMENTED BUT NOT TESTED",
+    "PARTIALLY IMPLEMENTED",
+    "BLOCKED",
+    "NOT IMPLEMENTED"
+  ],
+  "datasets": [
+    {
+      "id": "synthetic_test_fixture",
+      "display_name": "Synthetic software-test fixtures",
+      "adapter": "generic_local_folder",
+      "modality": ["image"],
+      "official_sources": [],
+      "licence": {
+        "status": "TEST_FIXTURE_OWN_GENERATED",
+        "summary": "Generated locally for software verification; no third-party dataset licence applies.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "LOCAL",
+        "manual_steps": [],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "PRESENT",
+        "paths": ["examples/synthetic_files", "examples/synthetic_manifest.jsonl"]
+      },
+      "required_metadata": ["label", "identity_id", "split_group", "file_hash"],
+      "recommended_group_policy": "identity",
+      "split_roles": ["software_verification"],
+      "research_use": {
+        "allowed": false,
+        "reason": "Flat-colour generated images are software-test fixtures, not research data."
+      },
+      "status": "IMPLEMENTED AND TESTED",
+      "blocking_reason": null
+    },
+    {
+      "id": "faceforensics++",
+      "display_name": "FaceForensics++",
+      "adapter": "faceforensics++",
+      "modality": ["image", "video"],
+      "official_sources": [
+        {
+          "url": "https://github.com/ondyari/FaceForensics",
+          "title": "FaceForensics++ official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Data access requires an approved Google form request; a download script link is sent after acceptance.",
+            "Data are released under the FaceForensics Terms of Use; code is MIT licensed.",
+            "Terms of Use link: http://kaldir.vc.in.tum.de/faceforensics_tos.pdf"
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED_SOURCE_LINK",
+        "summary": "FaceForensics Terms of Use for data; MIT for code. Terms not accepted here.",
+        "source_url": "http://kaldir.vc.in.tum.de/faceforensics_tos.pdf",
+        "accepted": false
+      },
+      "access": {
+        "status": "REQUEST_REQUIRED",
+        "manual_steps": [
+          "User submits the official access form and waits for approval.",
+          "User obtains the download script link and downloads locally under the supplied terms.",
+          "User records the local root and explicit source/manipulation/identity annotations."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": [
+        "identity_id",
+        "original_source_id",
+        "manipulation_type",
+        "license",
+        "source_video_id"
+      ],
+      "recommended_group_policy": "identity",
+      "split_roles": ["in_domain", "cross_dataset", "cross_manipulation"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Research use is conditional on the user accepting and complying with the dataset terms."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No approved access, local copy, or source-video/identity annotation is present in this checkout."
+    },
+    {
+      "id": "celeb-df-v2",
+      "display_name": "Celeb-DF v2",
+      "adapter": "celeb-df",
+      "modality": ["video", "image"],
+      "official_sources": [
+        {
+          "url": "https://github.com/danmohaha/celeb-deepfakeforensics",
+          "title": "Celeb-DF official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Access requires a Google or Tencent form; the download link is sent after acceptance.",
+            "Dataset is released under the Terms to Use Celeb-DF linked from the form.",
+            "Celeb-real, YouTube-real and Celeb-synthesis folders are documented."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED_SOURCE_LINK",
+        "summary": "Terms to Use Celeb-DF via the official request form; terms not accepted here.",
+        "source_url": "https://forms.gle/2jYBby6y1FBU3u6q9",
+        "accepted": false
+      },
+      "access": {
+        "status": "REQUEST_REQUIRED",
+        "manual_steps": [
+          "User submits the official request form and waits for the download link.",
+          "User downloads the dataset locally under the supplied terms.",
+          "User preserves celebrity/source video IDs and explicit real/synthesis labels."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["identity_id", "original_source_id", "manipulation_type", "license"],
+      "recommended_group_policy": "identity",
+      "split_roles": ["in_domain", "cross_dataset"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Research use is conditional on accepted terms and source-video provenance."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No approved access, local copy, or identity/source-video annotation is present in this checkout."
+    },
+    {
+      "id": "dfdc",
+      "display_name": "Deepfake Detection Challenge (DFDC)",
+      "adapter": "dfdc",
+      "modality": ["video"],
+      "official_sources": [
+        {
+          "url": "https://ai.meta.com/datasets/dfdc/",
+          "title": "Meta AI DFDC dataset page",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "The page describes the dataset and links to a download destination.",
+            "No authoritative licence text was retrieved from the fetched page."
+          ]
+        },
+        {
+          "url": "https://dfdc.ai/",
+          "title": "DFDC project site",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-11-28",
+          "claims": ["The project site was not retrievable in this environment."]
+        }
+      ],
+      "licence": {
+        "status": "UNVERIFIED",
+        "summary": "Licence text was not verified; do not assume permissive terms.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "PLATFORM_OR_REQUEST_REQUIRED",
+        "manual_steps": [
+          "User reads the official DFDC terms at the download destination.",
+          "User completes any required acceptance or registration personally.",
+          "User downloads locally and preserves official metadata.json/train.csv labels."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["original_source_id", "manipulation_type", "split_group", "license"],
+      "recommended_group_policy": "source_video",
+      "split_roles": ["in_domain", "cross_dataset"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on verifying and accepting the actual dataset terms."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local copy and no verified licence text; access procedure must be completed by the user."
+    },
+    {
+      "id": "dfdc-preview",
+      "display_name": "DFDC Preview Dataset",
+      "adapter": "dfdc-preview",
+      "modality": ["video"],
+      "official_sources": [
+        {
+          "url": "https://ai.meta.com/datasets/dfdc/",
+          "title": "Meta AI DFDC dataset page",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-11-29",
+          "claims": [
+            "The page distinguishes a Preview dataset of 5k videos with two facial modification algorithms from a full dataset of 124k videos with eight algorithms.",
+            "The full dataset was used in a Kaggle competition; the preview is a separate release with its own associated paper.",
+            "Dataset access prerequisites include an AWS account, an IAM user and an AWS account ID.",
+            "The dataset was created with paid actors who entered into an agreement to use and manipulate their likenesses."
+          ]
+        },
+        {
+          "url": "https://arxiv.org/abs/1910.08854",
+          "title": "The Deepfake Detection Challenge (DFDC) Preview Dataset",
+          "verification_level": "AUTHORITATIVE_PAPER",
+          "verified_on": "2026-11-29",
+          "claims": [
+            "The preview contains 5K videos featuring two facial modification algorithms named method_A and method_B; algorithm details were not disclosed.",
+            "The paper reports 4,464 unique training clips and 780 unique test clips after clipping and augmentation.",
+            "All swapped and target identity information, train/test assignment and augmentation details are listed in dataset.json at the dataset root.",
+            "Swapped video filenames contain the swapped ID, target ID, target-video ID and clip ID; all base and target videos are provided in the training corpus.",
+            "No public or social-media video data was used to create the preview dataset."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "UNVERIFIED",
+        "summary": "Authoritative dataset licence text was not verified; terms must be read and recorded personally by the data owner.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "AWS_ACCOUNT_AND_IAM_REQUIRED",
+        "manual_steps": [
+          "User reads the official DFDC terms at the download destination and records the permitted-use scope personally.",
+          "User creates or uses an AWS account and IAM user as described by the official page.",
+          "User downloads the Preview dataset locally and records the local root without any agent download or account action.",
+          "User supplies authoritative annotations and provenance/consent evidence for the specific local copy."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": [
+        "label",
+        "manipulation_type",
+        "identity_id",
+        "swapped_identity_id",
+        "original_source_id",
+        "source_video_id",
+        "target_video_id",
+        "clip_id",
+        "split_assignment",
+        "split_group",
+        "license",
+        "consent_status",
+        "collection_source",
+        "dataset_version",
+        "annotation_provenance"
+      ],
+      "recommended_group_policy": "source_video",
+      "split_roles": ["in_domain", "cross_dataset", "cross_manipulation"],
+      "research_use": {
+        "allowed": false,
+        "reason": "Research use remains disallowed until authoritative terms, permitted-use scope, provenance/consent evidence and a verified local copy are supplied."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "DFDC Preview real-data research is BLOCKED: no local root, accepted terms, permitted-use evidence, provenance/consent package, authoritative annotations, leakage-safe split or scoped TrainingAuthorization was supplied."
+    },
+    {
+      "id": "deeperforensics-1.0",
+      "display_name": "DeeperForensics-1.0",
+      "adapter": "deeperforensics",
+      "modality": ["video", "image"],
+      "official_sources": [
+        {
+          "url": "https://github.com/EndlessSora/DeeperForensics-1.0",
+          "title": "DeeperForensics-1.0 official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Dataset is publicly available for non-commercial research purposes.",
+            "Use is bounded by the Terms of Use PDF; code is MIT licensed."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED_SOURCE_LINK",
+        "summary": "Non-commercial research use under dataset Terms of Use; code MIT. Terms not accepted here.",
+        "source_url": "https://github.com/EndlessSora/DeeperForensics-1.0/blob/master/dataset/Terms_of_Use.pdf",
+        "accepted": false
+      },
+      "access": {
+        "status": "PUBLIC_DOWNLOAD_TERMS_REQUIRED",
+        "manual_steps": [
+          "User reviews the official Terms of Use and confirms non-commercial research eligibility.",
+          "User downloads locally from the official dataset page.",
+          "User preserves identity, source-video and manipulation annotations."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["identity_id", "original_source_id", "manipulation_type", "license"],
+      "recommended_group_policy": "identity",
+      "split_roles": ["in_domain", "cross_dataset", "cross_manipulation"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on non-commercial research status and accepted Terms of Use."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local copy and no accepted Terms of Use; annotations are not present in this checkout."
+    },
+    {
+      "id": "wilddeepfake",
+      "display_name": "WildDeepfake",
+      "adapter": "wilddeepfake",
+      "modality": ["image", "video"],
+      "official_sources": [
+        {
+          "url": "https://github.com/opentai/wild-deepfake",
+          "title": "WildDeepfake repository README found during source discovery",
+          "verification_level": "SECONDARY_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "README links the dataset to a Hugging Face dataset and an agreement form.",
+            "README states access controls and privacy-protection requirements.",
+            "Official licence text was not verified from an authoritative source."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "UNVERIFIED",
+        "summary": "Access-controlled terms were referenced but authoritative licence text was not verified.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "AGREEMENT_REQUIRED",
+        "manual_steps": [
+          "User verifies the authoritative dataset source and reads its agreement.",
+          "User completes the agreement personally if eligible.",
+          "User downloads locally and keeps source provenance; no manipulation type may be guessed from filenames."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["dataset_source", "original_source_id", "manipulation_type", "license"],
+      "recommended_group_policy": "source_video",
+      "split_roles": ["in_domain", "cross_dataset"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on verifying the authoritative source, agreement and privacy controls."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local copy; authoritative licence/source verification is incomplete and no agreement was accepted."
+    },
+    {
+      "id": "forgerynet",
+      "display_name": "ForgeryNet",
+      "adapter": "forgerynet",
+      "modality": ["image", "video"],
+      "official_sources": [
+        {
+          "url": "https://yinanhe.github.io/projects/forgerynet",
+          "title": "ForgeryNet official project page",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-12-01",
+          "claims": [
+            "The dataset reports 2.9 million images and 221,247 videos across four tasks.",
+            "Training, validation and public test archives are linked from the download section.",
+            "The page lists MD5 values that differ from the values in Readme.txt."
+          ]
+        },
+        {
+          "url": "https://github.com/yinanhe/ForgeryNet",
+          "title": "ForgeryNet official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-12-01",
+          "claims": [
+            "Use is restricted to non-commercial research and educational purposes.",
+            "Training and validation set release is linked from the project page.",
+            "Readme.txt documents image, video, spatial and temporal annotation layouts."
+          ]
+        },
+        {
+          "url": "https://opendatalab.com/OpenDataLab/ForgeryNet",
+          "title": "OpenDataLab ForgeryNet catalogue entry",
+          "verification_level": "CATALOGUE_ENTRY",
+          "verified_on": "2026-12-01",
+          "claims": [
+            "A catalogue entry for ForgeryNet exists.",
+            "Mirror contents, licence and access conditions were not verified in this environment."
+          ]
+        },
+        {
+          "url": "https://arxiv.org/abs/2103.05630",
+          "title": "ForgeryNet paper",
+          "verification_level": "AUTHORITATIVE_PAPER",
+          "verified_on": "2026-12-01",
+          "claims": [
+            "Original data come from CREMA-D, RAVDESS, VoxCeleb2 and AVSpeech.",
+            "The paper reports an identity-based 7:3 train/evaluation split.",
+            "AVSpeech lacks identity annotations and validation/test identities may overlap."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED_SOURCE_LINK",
+        "summary": "Restricted to non-commercial research and educational purposes per repository README.",
+        "source_url": "https://github.com/yinanhe/ForgeryNet#license-and-citation",
+        "accepted": false
+      },
+      "access": {
+        "status": "PUBLIC_DOWNLOAD_TERMS_REQUIRED",
+        "manual_steps": [
+          "User confirms non-commercial research/educational eligibility.",
+          "User downloads training/validation data from the official project page.",
+          "User preserves official annotation files and split assignments.",
+          "User supplies a caller-verified checksum manifest for the specific local copy."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["manipulation_type", "original_source_id", "split_group", "license"],
+      "recommended_group_policy": "source_video",
+      "split_roles": ["in_domain", "cross_dataset", "cross_manipulation"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on non-commercial research/educational use and official annotations."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No authorized local copy, verified integrity manifest, accepted terms or official annotation files are present in this checkout."
+    },
+    {
+      "id": "asvspoof-2019",
+      "display_name": "ASVspoof 2019",
+      "adapter": "asvspoof",
+      "modality": ["audio"],
+      "official_sources": [
+        {
+          "url": "https://www.asvspoof.org/index2019.html",
+          "title": "ASVspoof 2019 official challenge page",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Registration is required; confirmation email supplies download link and credentials.",
+            "Data release is via Edinburgh DataShare DOI 10.7488/ds/2555.",
+            "LA and PA tracks and protocol files are documented."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "REGISTERED_ACCESS_TERMS",
+        "summary": "Registration and licence page required; exact licence text was not copied into this registry.",
+        "source_url": "https://www.asvspoof.org/user/register",
+        "accepted": false
+      },
+      "access": {
+        "status": "REGISTRATION_REQUIRED",
+        "manual_steps": [
+          "User registers through the official licence page.",
+          "User downloads from granted credentials and records the terms version.",
+          "User preserves protocol files for labels, spoofing types and speaker/source IDs."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["speaker_id", "original_source_id", "manipulation_type", "license"],
+      "recommended_group_policy": "speaker",
+      "split_roles": ["in_domain", "cross_dataset"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on registration, accepted terms and protocol-derived labels."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No registration was performed, no local audio exists, and no protocol files are present."
+    },
+    {
+      "id": "asvspoof-2021",
+      "display_name": "ASVspoof 2021",
+      "adapter": "asvspoof",
+      "modality": ["audio"],
+      "official_sources": [
+        {
+          "url": "https://www.asvspoof.org/index2021.html",
+          "title": "ASVspoof 2021 official challenge page",
+          "verification_level": "AUTHORITATIVE_PROJECT_PAGE",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "LA, PA and DF speech databases are available under an Open Data Commons Attribution Licence.",
+            "Zenodo links are provided for LA, PA and DF subsets.",
+            "Keys and metadata are published separately."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED",
+        "summary": "Open Data Commons Attribution Licence per official challenge page.",
+        "source_url": "https://www.asvspoof.org/index2021.html",
+        "accepted": false
+      },
+      "access": {
+        "status": "PUBLIC_DOWNLOAD",
+        "manual_steps": [
+          "User reads the licence and downloads the required subset from the official Zenodo links.",
+          "User downloads the matching keys/metadata.",
+          "User preserves speaker IDs and protocol-derived labels."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["speaker_id", "original_source_id", "manipulation_type", "license"],
+      "recommended_group_policy": "speaker",
+      "split_roles": ["in_domain", "cross_dataset"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on actual local download and protocol-derived labels."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local audio, keys or metadata are present; no download was performed."
+    },
+    {
+      "id": "wavefake",
+      "display_name": "WaveFake",
+      "adapter": "wavefake",
+      "modality": ["audio"],
+      "official_sources": [
+        {
+          "url": "https://zenodo.org/records/5642694",
+          "title": "WaveFake Zenodo record",
+          "verification_level": "AUTHORITATIVE_DATA_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Dataset is licensed CC BY-SA 4.0.",
+            "Record contains approximately 28.9 GB of generated audio and a LICENSE file.",
+            "Reference LJSpeech and JSUT data are not redistributed by this record."
+          ]
+        },
+        {
+          "url": "https://github.com/RUB-SysSec/WaveFake",
+          "title": "WaveFake code repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": ["Repository links to the Zenodo dataset."]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED",
+        "summary": "CC BY-SA 4.0 per Zenodo record; attribution/share-alike obligations apply.",
+        "source_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
+        "accepted": false
+      },
+      "access": {
+        "status": "PUBLIC_DOWNLOAD",
+        "manual_steps": [
+          "User reviews CC BY-SA 4.0 obligations and downloads from Zenodo.",
+          "User keeps vocoder/model metadata as manipulation_type.",
+          "User obtains source speaker metadata separately; it is not inferred from waveforms."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["speaker_id", "manipulation_type", "license", "original_source_id"],
+      "recommended_group_policy": "speaker",
+      "split_roles": ["in_domain", "cross_dataset", "cross_manipulation"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on CC BY-SA compliance and explicit vocoder/source metadata."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local audio or vocoder/source metadata is present; no download was performed."
+    },
+    {
+      "id": "fakeavceleb",
+      "display_name": "FakeAVCeleb",
+      "adapter": "fakeavceleb",
+      "modality": ["multimodal"],
+      "official_sources": [
+        {
+          "url": "https://github.com/DASH-Lab/FakeAVCeleb",
+          "title": "FakeAVCeleb official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Data access requires an approved request form.",
+            "Data are released under the FakeAVCeleb request terms; code is MIT licensed.",
+            "Dataset contains audio-video manipulations that must be tracked separately."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED_SOURCE_LINK",
+        "summary": "FakeAVCeleb request-form terms for data; MIT for code. Terms not accepted here.",
+        "source_url": "https://docs.google.com/forms/u/1/d/e/1FAIpQLSfPDd3oV0auqmmWEgCSaTEQ6CGpFeB-ozQJ35x-B_0Xjd93bw/viewform",
+        "accepted": false
+      },
+      "access": {
+        "status": "REQUEST_REQUIRED",
+        "manual_steps": [
+          "User submits the official request form and waits for the download script.",
+          "User downloads locally under the supplied terms.",
+          "User preserves paired audio/video provenance, identity and speaker metadata."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": [
+        "identity_id",
+        "speaker_id",
+        "original_source_id",
+        "manipulation_type",
+        "audio_path",
+        "video_path"
+      ],
+      "recommended_group_policy": "split_group",
+      "split_roles": ["in_domain", "cross_dataset", "audio_video_pair_integrity"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on request acceptance and paired-modality provenance."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No approved access, local audio-video pairs, or paired metadata are present."
+    },
+    {
+      "id": "lav-df",
+      "display_name": "LAV-DF",
+      "adapter": "lav-df",
+      "modality": ["multimodal"],
+      "official_sources": [
+        {
+          "url": "https://github.com/ControlNet/LAV-DF",
+          "title": "LAV-DF official repository README",
+          "verification_level": "AUTHORITATIVE_REPOSITORY",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "Project is under CC BY-NC 4.0.",
+            "Use requires agreeing to terms and conditions.",
+            "Download links and local annotation expectations are documented."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "VERIFIED",
+        "summary": "CC BY-NC 4.0; non-commercial use only. Terms not accepted here.",
+        "source_url": "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+        "accepted": false
+      },
+      "access": {
+        "status": "TERMS_REQUIRED",
+        "manual_steps": [
+          "User reads and agrees to the official terms and conditions personally.",
+          "User downloads locally from an official link.",
+          "User preserves local annotation JSON and paired audio/video provenance."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": [
+        "identity_id",
+        "speaker_id",
+        "original_source_id",
+        "manipulation_type",
+        "audio_path",
+        "video_path"
+      ],
+      "recommended_group_policy": "split_group",
+      "split_roles": ["in_domain", "cross_dataset", "audio_video_pair_integrity"],
+      "research_use": {
+        "allowed": true,
+        "reason": "Conditional on non-commercial CC BY-NC 4.0 compliance and annotation provenance."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No local data, terms acceptance, annotations or paired audio/video metadata are present."
+    },
+    {
+      "id": "swecha-corpus",
+      "display_name": "Swecha Corpus / community media",
+      "adapter": "swecha",
+      "modality": ["audio", "video"],
+      "official_sources": [
+        {
+          "url": "https://swecha.org/",
+          "title": "Swecha official website",
+          "verification_level": "AUTHORITATIVE_ORGANISATION_SITE",
+          "verified_on": "2026-11-28",
+          "claims": [
+            "The site describes Swecha as a free-software community organisation.",
+            "No corpus-level licence, consent protocol, manipulation labels or download procedure were verified."
+          ]
+        }
+      ],
+      "licence": {
+        "status": "UNVERIFIED",
+        "summary": "Corpus licence and permitted research use must be supplied by the data owner.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "DATA_OWNER_APPROVAL_REQUIRED",
+        "manual_steps": [
+          "User obtains explicit authorisation from the Swecha data owner.",
+          "User records the exact licence, consent scope and permitted use in writing.",
+          "User supplies explicit labels, language/dialect, opaque speaker/identity tokens and provenance.",
+          "No private community data may be uploaded to external services."
+        ],
+        "credentials_required": true
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": [
+        "consent_status",
+        "license",
+        "language",
+        "dialect",
+        "identity_id",
+        "speaker_id",
+        "split_group",
+        "swecha_manipulation_label"
+      ],
+      "recommended_group_policy": "speaker",
+      "split_roles": ["telugu_holdout", "in_domain"],
+      "research_use": {
+        "allowed": false,
+        "reason": "Blocked until the data owner supplies authorisation, licence, consent, labels and language metadata."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No authorised local corpus, licence, consent record or annotation provenance was supplied; no contact was made."
+    },
+    {
+      "id": "telugu-speech-resources",
+      "display_name": "Telugu speech resources (licence-verified)",
+      "adapter": null,
+      "modality": ["audio"],
+      "official_sources": [],
+      "licence": {
+        "status": "UNVERIFIED",
+        "summary": "No specific Telugu speech dataset was selected or licence-verified.",
+        "source_url": null,
+        "accepted": false
+      },
+      "access": {
+        "status": "SOURCE_SELECTION_REQUIRED",
+        "manual_steps": [
+          "User selects candidate Telugu speech resources and verifies authoritative licence text.",
+          "User confirms research use, consent terms and speaker-disjoint metadata.",
+          "User downloads locally only after review and records dataset_source/license explicitly."
+        ],
+        "credentials_required": false
+      },
+      "local_availability": {
+        "status": "NOT_PRESENT",
+        "paths": []
+      },
+      "required_metadata": ["speaker_id", "language", "dialect", "license", "original_source_id"],
+      "recommended_group_policy": "speaker",
+      "split_roles": ["telugu_holdout", "in_domain"],
+      "research_use": {
+        "allowed": false,
+        "reason": "No licence-verified Telugu speech resource has been selected."
+      },
+      "status": "BLOCKED",
+      "blocking_reason": "No candidate resource, verified licence, consent terms or local data was supplied."
+    }
+  ]
+}

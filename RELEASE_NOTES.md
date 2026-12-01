@@ -1,3 +1,5 @@
+> **Historical document — not authoritative for Phase 0.** The speedup table and “production ready” claims below are unverified and should not be used as benchmark results.
+
 # DeepShield-X Performance Optimization - Release Notes
 
 ## 🎉 What's Been Fixed

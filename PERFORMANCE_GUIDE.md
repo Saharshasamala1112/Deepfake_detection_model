@@ -1,3 +1,5 @@
+> **Historical document — not authoritative for Phase 0.** Timings and optimization claims below were not reproduced by the Phase 0 verification. See README.md for current commands and tested status.
+
 # Performance Optimization & Testing Guide
 
 ## Summary of Optimizations Applied

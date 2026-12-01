@@ -1,65 +1,75 @@
-from pipelines.image_pipeline import process_image
-from pipelines.video_pipeline import process_video
-from pipelines.audio_pipeline import process_audio
-from pipelines.document_pipeline import process_document
-from pipelines.webcam_pipeline import process_webcam
-from pipelines.model_cache import get_device, clear_gpu_cache, print_cache_stats
+"""CLI inference dispatcher.
 
-import time
+Pipelines are imported lazily so an optional/unsupported modality cannot break
+image inference. This module measures elapsed time; it does not pretend to
+enforce a hard timeout.
+"""
+
+from __future__ import annotations
+
 import logging
+import time
+from typing import Any
+
+import torch
+
+from pipelines.model_cache import get_device
 
 LOG = logging.getLogger(__name__)
 
-def run_inference(path, type_, generate_gradcam=True, timeout=300):  # 5 minute timeout
-    """Run inference on file with performance monitoring and timeouts."""
-    start_time = time.time()
-    LOG.info(f"Starting {type_} inference for: {path}")
-    
-    # Clear GPU cache before processing to ensure availability
-    clear_gpu_cache()
-    
-    # Get device info
-    device = get_device()
-    LOG.info(f"Using device: {device}")
 
-    result = {}
+def _base_result(type_: str) -> dict[str, Any]:
+    return {"status": "error", "type": type_, "error_type": "unsupported"}
+
+
+def run_inference(path: str, type_: str, generate_gradcam: bool = True) -> dict[str, Any]:
+    """Dispatch one input to the appropriate pipeline."""
+
+    start_time = time.perf_counter()
+    LOG.info("Starting %s inference for %s", type_, path)
+
     try:
         if type_ == "image":
-            LOG.info("Processing as image...")
-            result = process_image(path, generate_gradcam=generate_gradcam, device=device)
-            
+            from pipelines.image_pipeline import process_image
+
+            result = process_image(path, generate_gradcam=generate_gradcam)
         elif type_ == "video":
-            LOG.info("Processing as video...")
-            result = process_video(path, device=device)
-            
+            from pipelines.video_pipeline import process_video
+
+            result = process_video(path)
         elif type_ == "audio":
-            LOG.info("Processing as audio...")
-            result = process_audio(path, device=device)
-            
+            from pipelines.audio_pipeline import process_audio
+
+            result = process_audio(path)
         elif type_ == "document":
-            LOG.info("Processing as document...")
-            result = process_document(path, device=device)
-            
+            from pipelines.document_pipeline import process_document
+
+            result = process_document(path)
         elif type_ == "webcam":
-            LOG.info("Processing as webcam...")
-            result = process_webcam(path)
-            
+            from pipelines.webcam_pipeline import process_webcam
+
+            result = process_webcam()
         else:
-            result = {"error": "Unsupported file type", "type": type_}
+            result = _base_result(type_ or "unknown")
+            result["error"] = (
+                f"Unsupported input type: {type_}. Supported: image, video, "
+                "audio (not supported), document (not supported), webcam (not supported)."
+            )
+    except ModuleNotFoundError as exc:
+        LOG.exception("Optional dependency missing for %s", type_)
+        result = _base_result(type_)
+        result["error_type"] = "missing_dependency"
+        result["error"] = f"Required module is unavailable: {exc.name}"
+    except Exception as exc:
+        LOG.exception("Unexpected error during %s inference", type_)
+        result = _base_result(type_)
+        result["error_type"] = "internal_error"
+        result["error"] = f"{type(exc).__name__} during {type_} inference"
 
-    except Exception as e:
-        LOG.error(f"Error during {type_} processing: {str(e)}", exc_info=True)
-        result = {"error": f"Processing error: {str(e)}", "type": type_}
-
-    # Check for timeout
-    processing_time = time.time() - start_time
-    LOG.info(f"Inference completed in {processing_time:.2f} seconds for type: {type_}")
-    
-    if processing_time > timeout:
-        LOG.warning(f"Processing timeout after {processing_time:.1f} seconds")
-        result = {"error": f"Processing timeout after {processing_time:.1f} seconds", "type": type_}
-    
-    # Log cache statistics
-    print_cache_stats()
-    
+    elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+    result.setdefault("dispatch_time_ms", round(elapsed_ms, 3))
+    result.setdefault("device", str(get_device()))
     return result
+
+
+__all__ = ["run_inference"]

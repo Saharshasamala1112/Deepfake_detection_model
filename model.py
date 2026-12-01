@@ -1,13 +1,5 @@
-import torch.nn as nn
-from torchvision import models
+"""Backward-compatible root import for the canonical model implementation."""
 
-class DeepfakeModel(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.model = models.efficientnet_b0(weights="IMAGENET1K_V1")
+from core.model import ARCHITECTURE_NAME, DeepfakeModel, logits_to_fake_probability
 
-        in_features = self.model.classifier[1].in_features
-        self.model.classifier[1] = nn.Linear(in_features, 1)
-
-    def forward(self, x):
-        return self.model(x)
+__all__ = ["ARCHITECTURE_NAME", "DeepfakeModel", "logits_to_fake_probability"]

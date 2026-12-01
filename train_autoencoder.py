@@ -1,36 +1,19 @@
-import torch
-import torch.nn as nn
-from torch.utils.data import DataLoader
-from torchvision import transforms
-from core.dataset import DeepfakeDataset
-from core.autoencoder import Autoencoder
+"""Autoencoder training status for Phase 0.
 
-transform = transforms.Compose([
-    transforms.ToPILImage(),
-    transforms.Resize((128,128)),
-    transforms.ToTensor()
-])
+No autoencoder implementation or validated checkpoint exists. This script
+fails clearly instead of importing a nonexistent module.
+"""
 
-dataset = DeepfakeDataset("data/train", transform=transform)
-loader = DataLoader(dataset, batch_size=16, shuffle=True)
+from __future__ import annotations
 
-model = Autoencoder()
-criterion = nn.MSELoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
 
-for epoch in range(5):
-    total_loss = 0
+def main() -> int:
+    print(
+        "BLOCKED: autoencoder training is not implemented in Phase 0. "
+        "No Autoencoder class or validated autoencoder dataset exists."
+    )
+    return 2
 
-    for images, _ in loader:
-        outputs = model(images)
-        loss = criterion(outputs, images)
 
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-
-        total_loss += loss.item()
-
-    print(f"Epoch {epoch+1}, Loss: {total_loss/len(loader):.4f}")
-
-torch.save(model.state_dict(), "models/autoencoder.pth")
+if __name__ == "__main__":
+    raise SystemExit(main())

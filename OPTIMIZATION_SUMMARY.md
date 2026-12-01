@@ -1,3 +1,5 @@
+> **Historical document — not authoritative for Phase 0.** It describes earlier aspirational work, including a backend and autoencoder that were absent from the audited checkout. Current implementation status is in README.md; performance figures here are unverified.
+
 # DeepShield Performance Optimization - Implementation Complete
 
 ## 🎯 Objective

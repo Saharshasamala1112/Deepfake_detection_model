@@ -1,86 +1,84 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { MAX_UPLOAD_MB } from "../config";
 
-export default function UploadBox({ setFile }) {
+const ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/bmp",
+  "image/tiff",
+];
+const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"];
+
+export default function UploadBox({ onSelect, disabled = false }) {
   const [dragActive, setDragActive] = useState(false);
+  const [error, setError] = useState(null);
+  const inputRef = useRef(null);
 
-  const handleDrag = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
-      setDragActive(true);
-    } else if (e.type === "dragleave") {
-      setDragActive(false);
+  const validateAndSetFile = (candidate) => {
+    if (!candidate) return;
+    const name = candidate.name.toLowerCase();
+    const hasAllowedExtension = ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext));
+    if (!hasAllowedExtension || !ALLOWED_TYPES.includes(candidate.type)) {
+      setError("Choose a JPG, PNG, BMP or TIFF image.");
+      onSelect(null);
+      return;
     }
+    if (candidate.size === 0) {
+      setError("The selected image is empty.");
+      onSelect(null);
+      return;
+    }
+    if (candidate.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setError(`Image must be smaller than ${MAX_UPLOAD_MB} MB.`);
+      onSelect(null);
+      return;
+    }
+    setError(null);
+    onSelect(candidate);
   };
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleDrop = (event) => {
+    event.preventDefault();
     setDragActive(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      validateAndSetFile(file);
+    if (!disabled) {
+      validateAndSetFile(event.dataTransfer.files?.[0]);
     }
   };
 
-  const handleChange = (e) => {
-    e.preventDefault();
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      validateAndSetFile(file);
+  const handleChange = (event) => {
+    if (!disabled) {
+      validateAndSetFile(event.target.files?.[0]);
     }
-  };
-
-  const validateAndSetFile = (file) => {
-    const allowedTypes = [
-      'image/jpeg', 'image/jpg', 'image/png', 'image/bmp', 'image/tiff',
-      'video/mp4', 'video/avi', 'video/mov', 'video/mkv', 'video/webm',
-      'audio/wav', 'audio/mp3', 'audio/flac', 'audio/aac', 'audio/ogg',
-      'text/plain', 'application/pdf',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/msword'
-    ];
-    const maxSize = 100 * 1024 * 1024; // 100MB
-
-    if (!allowedTypes.includes(file.type)) {
-      alert('Please select a valid file type: Images (JPG, PNG, BMP, TIFF), Videos (MP4, AVI, MOV, MKV, WEBM), Audio (WAV, MP3, FLAC, AAC, OGG), Documents (TXT, PDF, DOC, DOCX)');
-      return;
-    }
-
-    if (file.size > maxSize) {
-      alert('File size must be less than 100MB');
-      return;
-    }
-
-    setFile(file);
+    // Allow the same file to be selected again after a validation error.
+    event.target.value = "";
   };
 
   return (
     <div
-      className={`upload-box ${dragActive ? 'drag-active' : ''}`}
-      onDragEnter={handleDrag}
-      onDragLeave={handleDrag}
-      onDragOver={handleDrag}
+      className={`upload-box ${dragActive ? "drag-active" : ""}`}
+      onDragEnter={(e) => { e.preventDefault(); if (!disabled) setDragActive(true); }}
+      onDragLeave={(e) => { e.preventDefault(); setDragActive(false); }}
+      onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
       <div className="upload-content">
-        <div className="upload-icon">📁</div>
+        <div className="upload-icon" aria-hidden="true">📁</div>
         <p className="upload-text">
-          Drag & drop your file here, or{" "}
+          Drag &amp; drop an image here, or{" "}
           <label className="upload-link">
             browse
             <input
+              ref={inputRef}
               type="file"
+              accept=".jpg,.jpeg,.png,.bmp,.tif,.tiff,image/jpeg,image/png,image/bmp,image/tiff"
               onChange={handleChange}
-              accept="image/jpeg,image/jpg,image/png,video/mp4,video/avi"
+              disabled={disabled}
               style={{ display: "none" }}
             />
           </label>
         </p>
-        <p className="upload-hint">
-          Supports: JPG, PNG images and MP4, AVI videos (max 100MB)
-        </p>
+        <p className="upload-hint">JPG, PNG, BMP, TIFF · max {MAX_UPLOAD_MB} MB</p>
+        {error && <p className="error-message" role="alert">{error}</p>}
       </div>
     </div>
   );

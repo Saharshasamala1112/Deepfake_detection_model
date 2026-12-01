@@ -1,46 +1,44 @@
+"""Manual smoke script for the image model.
+
+Use pytest for automated verification; this script is kept for convenience.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+
 import torch
-import numpy as np
+
+from core.checkpoint import CheckpointError, load_model_checkpoint
 from core.model import DeepfakeModel
-from torchvision import transforms
-import cv2
 
-def test_model():
-    # Load model
-    model_path = "best_model.pth"
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    model = DeepfakeModel()
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", default=None)
+    args = parser.parse_args()
+
+    model = DeepfakeModel(pretrained=False)
     try:
-        state = torch.load(model_path, map_location=device)
-        if isinstance(state, dict) and "state_dict" in state:
-            state = state["state_dict"]
-        model.load_state_dict(state)
-        model.to(device)
-        model.eval()
-        print("Model loaded successfully")
-    except Exception as e:
-        print(f"Failed to load model: {e}")
-        return
+        loaded = load_model_checkpoint(model, path=args.checkpoint, device=torch.device("cpu"))
+    except CheckpointError as exc:
+        print(json.dumps({"status": "blocked", "error": str(exc)}, indent=2))
+        return 2
 
-    # Create a simple test image (random noise)
-    transform = transforms.Compose([
-        transforms.ToPILImage(),
-        transforms.Resize((128, 128)),
-        transforms.ToTensor(),
-    ])
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "checkpoint": str(loaded.checkpoint_path),
+                "selection_reason": loaded.selection_reason,
+                "parameters": sum(p.numel() for p in model.parameters()),
+            },
+            indent=2,
+        )
+    )
+    return 0
 
-    # Test with random image
-    test_image = np.random.randint(0, 255, (128, 128, 3), dtype=np.uint8)
-    input_tensor = transform(test_image).unsqueeze(0).to(device)
-
-    with torch.no_grad():
-        output = model(input_tensor)
-        raw_score = float(output.item())
-        probability = float(torch.sigmoid(output).item())
-
-    print(f"Raw output: {raw_score}")
-    print(f"Probability: {probability}")
-    print(f"Prediction: {'FAKE' if probability > 0.5 else 'REAL'}")
 
 if __name__ == "__main__":
-    test_model()
+    raise SystemExit(main())

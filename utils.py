@@ -1,8 +1,5 @@
-from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+"""Backward-compatible metric helpers backed by core.metrics."""
 
-def compute_metrics(labels, preds, outputs):
-    accuracy = accuracy_score(labels, preds)
-    f1 = f1_score(labels, preds)
-    auc = roc_auc_score(labels, outputs)
+from core.metrics import binary_metrics, roc_auc_score
 
-    return accuracy, f1, auc
+__all__ = ["binary_metrics", "roc_auc_score"]

@@ -1,19 +1,22 @@
-import subprocess
-import sys
+"""Grad-CAM support check.
 
-try:
-    # Try to install grad-cam, which provides the pytorch_grad_cam import path
-    result = subprocess.run([sys.executable, "-m", "pip", "install", "grad-cam"],
-                          capture_output=True, text=True, timeout=60)
+Phase 0 implements Grad-CAM in core/gradcam.py using only PyTorch/OpenCV.
+This script intentionally does not install packages at runtime.
+"""
 
-    if result.returncode == 0:
-        print("Successfully installed grad-cam")
-    else:
-        print(f"Failed to install grad-cam: {result.stderr}")
+from __future__ import annotations
 
-    # Test the import
-    from pytorch_grad_cam import GradCAM
-    print("grad-cam is working correctly")
+import torch
+import cv2
 
-except Exception as e:
-    print(f"Error: {e}")
+from core.gradcam import generate_gradcam
+
+
+def main() -> int:
+    print(f"PyTorch {torch.__version__}, OpenCV {cv2.__version__}")
+    print("Grad-CAM support: implemented in core/gradcam.py (no runtime install required)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

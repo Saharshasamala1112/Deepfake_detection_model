@@ -1,3 +1,5 @@
+> **Historical document — not authoritative for Phase 0.** Checked boxes below describe an earlier aspirational state. Current verified acceptance status is documented in README.md and the Phase 0 final report.
+
 # Implementation Verification Checklist
 
 ## File Creation & Modifications
