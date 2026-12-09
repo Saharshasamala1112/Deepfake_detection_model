@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from .adapters import get_adapter, list_adapters
 from .adapters.faceforensics import (
@@ -25,7 +25,10 @@ from .adapters.dfdc_preview import (
     load_authorization_evidence as load_dfdc_authorization_evidence,
 )
 from .adapters.forgerynet import (
+    DATASET_ID as FORGERYNET_DATASET_ID,
     DATASET_SOURCE as FORGERYNET_DATASET_SOURCE,
+    STATE_GOVERNANCE_BLOCKED as FORGERYNET_STATE_GOVERNANCE_BLOCKED,
+    STATE_RESEARCH_ELIGIBLE as FORGERYNET_STATE_RESEARCH_ELIGIBLE,
     load_authorization_evidence as load_forgerynet_authorization_evidence,
 )
 from .audit import audit_manifest, write_json_report, write_markdown_report
@@ -41,6 +44,7 @@ from .faceforensics_onboarding import (
 )
 from .forgerynet_onboarding import (
     build_experiment_readiness as build_forgerynet_experiment_readiness,
+    build_inventory as build_forgerynet_inventory_report,
     build_onboarding_audit as build_forgerynet_onboarding_audit,
     discover_dataset as discover_forgerynet_dataset,
 )
@@ -54,7 +58,13 @@ from .manifest import (
 )
 from .protocols import SCENARIO_SPECS, ProtocolError, prepare_split_scenario
 from .readiness import training_readiness_report
-from .registry import RegistryError, get_entry, list_entry_summaries, load_registry
+from .registry import (
+    RegistryError,
+    get_entry,
+    list_entry_summaries,
+    load_registry,
+    registry_blockers,
+)
 from .research_report import build_research_readiness_report
 from .splitting import (
     GROUP_POLICIES,
@@ -345,6 +355,54 @@ def build_parser() -> argparse.ArgumentParser:
     forgerynet_readiness.add_argument("--experiment-config", default=None)
     forgerynet_readiness.add_argument("--output", required=True)
     forgerynet_readiness.add_argument("--force", action="store_true")
+
+    forgerynet_inventory = subparsers.add_parser(
+        "forgerynet-inventory",
+        help="Report ForgeryNet inventory counts and metadata consistency",
+    )
+    _add_manifest_args(forgerynet_inventory)
+    forgerynet_inventory.add_argument("--root", default=None)
+    forgerynet_inventory.add_argument("--integrity-path", default=None)
+    forgerynet_inventory.add_argument("--access-evidence-path", default=None)
+    forgerynet_inventory.add_argument("--split-dir", default=None)
+    forgerynet_inventory.add_argument("--output", required=True)
+    forgerynet_inventory.add_argument("--force", action="store_true")
+
+    forgerynet_integrity = subparsers.add_parser(
+        "forgerynet-integrity",
+        help="Report ForgeryNet hashes, duplicates, missing media and leakage",
+    )
+    _add_manifest_args(forgerynet_integrity)
+    forgerynet_integrity.add_argument("--root", default=None)
+    forgerynet_integrity.add_argument("--integrity-path", default=None)
+    forgerynet_integrity.add_argument("--access-evidence-path", default=None)
+    forgerynet_integrity.add_argument("--split-dir", default=None)
+    forgerynet_integrity.add_argument("--output", required=True)
+    forgerynet_integrity.add_argument("--force", action="store_true")
+
+    forgerynet_split = subparsers.add_parser(
+        "forgerynet-split",
+        help=(
+            "Create a leakage-checked group-disjoint ForgeryNet split; refuses "
+            "without an authorized local copy and owner-recorded authorization"
+        ),
+    )
+    _add_manifest_args(forgerynet_split)
+    forgerynet_split.add_argument("--root", default=None)
+    forgerynet_split.add_argument("--integrity-path", default=None)
+    forgerynet_split.add_argument("--access-evidence-path", default=None)
+    forgerynet_split.add_argument("--authorization-path", default=None)
+    forgerynet_split.add_argument("--output-dir", required=True)
+    forgerynet_split.add_argument(
+        "--ratios", nargs=3, type=float, metavar=("TRAIN", "VAL", "TEST"), default=(0.7, 0.15, 0.15)
+    )
+    forgerynet_split.add_argument("--seed", type=int, default=42)
+    forgerynet_split.add_argument(
+        "--group-policy",
+        choices=("source_video", "identity", "split_group"),
+        default="source_video",
+    )
+    forgerynet_split.add_argument("--force", action="store_true")
 
     return parser
 
@@ -1008,7 +1066,10 @@ def _cmd_forgerynet_readiness(args: argparse.Namespace) -> int:
         "analysis_status": audit["analysis_status"],
         "research_status": audit["research_status"],
         "discovery_status": audit["discovery"]["status"],
+        "discovery_finding": audit["discovery"].get("finding"),
         "dataset_gate": audit["training_readiness"]["dataset_gate"],
+        "governance_evidence_profile": audit["governance_evidence_profile"],
+        "localization_readiness": audit["localization_readiness"],
         "experiment_gate": experiment,
         "blockers": sorted(
             set(list(audit["blockers"]) + list(experiment.get("blockers", [])))
@@ -1027,6 +1088,196 @@ def _cmd_forgerynet_readiness(args: argparse.Namespace) -> int:
         if payload["research_status"] != "BLOCKED" and experiment["status"] != "BLOCKED"
         else 2
     )
+
+
+def _forgerynet_discovery(args: argparse.Namespace) -> dict[str, Any]:
+    return discover_forgerynet_dataset(
+        Path(args.root).expanduser() if args.root else None,
+        integrity_path=(
+            Path(args.integrity_path).expanduser() if args.integrity_path else None
+        ),
+        access_evidence_path=(
+            Path(args.access_evidence_path).expanduser()
+            if args.access_evidence_path
+            else None
+        ),
+    )
+
+
+def _read_split_dir(split_dir: Optional[str]) -> Optional[dict[str, list[dict[str, Any]]]]:
+    if not split_dir:
+        return None
+    directory = Path(split_dir).expanduser()
+    splits = {
+        name: _read_valid_manifest(directory / f"{name}_manifest.jsonl")
+        for name in SPLIT_NAMES
+        if (directory / f"{name}_manifest.jsonl").is_file()
+    }
+    if not splits:
+        raise FileNotFoundError(f"No split manifests found in {directory}")
+    return splits
+
+
+def _forgerynet_blockers(
+    discovery: Mapping[str, Any],
+    inventory: Mapping[str, Any],
+    registry: Any,
+) -> list[str]:
+    """Read-only readiness blockers shared by inventory and integrity reports."""
+
+    entry = get_entry(registry, FORGERYNET_DATASET_ID)
+    blockers: list[str] = list(registry_blockers(entry))
+    if discovery.get("status") not in {
+        FORGERYNET_STATE_GOVERNANCE_BLOCKED,
+        FORGERYNET_STATE_RESEARCH_ELIGIBLE,
+    }:
+        errors = [str(item) for item in discovery.get("errors", [])]
+        blockers.extend(errors or [f"discovery status is {discovery.get('status')}"])
+    if inventory.get("integrity_status") != "COMPLETED":
+        unresolved = sorted(
+            name
+            for name, value in inventory.get("issues", {}).items()
+            if value
+        )
+        blockers.append(
+            "ForgeryNet inventory has unresolved issues: " + ", ".join(unresolved)
+        )
+    leakage = inventory.get("split_leakage", {})
+    if leakage.get("status") == "BLOCKED":
+        blockers.append("split leakage check is BLOCKED")
+    return sorted(set(blockers))
+
+
+def _cmd_forgerynet_inventory(args: argparse.Namespace) -> int:
+    manifest_path = Path(args.manifest).expanduser()
+    base_dir = Path(args.base_dir).expanduser() if args.base_dir else manifest_path.parent
+    records = _read_valid_manifest(manifest_path)
+    discovery = _forgerynet_discovery(args)
+    splits = _read_split_dir(args.split_dir)
+    inventory = build_forgerynet_inventory_report(
+        records, base_dir=base_dir, splits=splits
+    )
+    blockers = _forgerynet_blockers(discovery, inventory, load_registry())
+    payload = {
+        "analysis_status": "COMPLETED",
+        "research_status": "BLOCKED" if blockers else "PENDING_HOLDOUT",
+        "discovery_status": discovery.get("status"),
+        "discovery_finding": discovery.get("finding"),
+        "inventory": inventory,
+        "blockers": blockers,
+        "claim_boundary": (
+            "Inventory counts and metadata-consistency checks only. No research "
+            "permission, split approval, TrainingAuthorization or performance "
+            "result is implied."
+        ),
+    }
+    output = _write_new_json(payload, Path(args.output), args.force)
+    payload["output"] = str(output.resolve())
+    _print_json(payload)
+    return 0 if payload["research_status"] != "BLOCKED" else 2
+
+
+def _cmd_forgerynet_integrity(args: argparse.Namespace) -> int:
+    manifest_path = Path(args.manifest).expanduser()
+    base_dir = Path(args.base_dir).expanduser() if args.base_dir else manifest_path.parent
+    records = _read_valid_manifest(manifest_path)
+    discovery = _forgerynet_discovery(args)
+    splits = _read_split_dir(args.split_dir)
+    inventory = build_forgerynet_inventory_report(
+        records, base_dir=base_dir, splits=splits
+    )
+    blockers = _forgerynet_blockers(discovery, inventory, load_registry())
+    payload = {
+        "analysis_status": "COMPLETED",
+        "research_status": "BLOCKED" if blockers else "PENDING_HOLDOUT",
+        "discovery_status": discovery.get("status"),
+        "discovery_finding": discovery.get("finding"),
+        "integrity": {
+            "discovery_integrity": discovery.get("integrity"),
+            "file_checks_performed": inventory["file_checks_performed"],
+            "integrity_status": inventory["integrity_status"],
+            "issues": inventory["issues"],
+            "split_leakage": inventory["split_leakage"],
+        },
+        "blockers": blockers,
+        "claim_boundary": (
+            "File-hash, duplicate, missing-media and leakage checks over explicit "
+            "caller-supplied metadata. No file was modified and no checksum is "
+            "asserted from an official source."
+        ),
+    }
+    output = _write_new_json(payload, Path(args.output), args.force)
+    payload["output"] = str(output.resolve())
+    _print_json(payload)
+    return 0 if payload["research_status"] != "BLOCKED" else 2
+
+
+def _cmd_forgerynet_split(args: argparse.Namespace) -> int:
+    manifest_path = Path(args.manifest).expanduser()
+    base_dir = Path(args.base_dir).expanduser() if args.base_dir else manifest_path.parent
+    records = _read_valid_manifest(manifest_path)
+    _assert_files_exist(records, base_dir)
+    discovery = _forgerynet_discovery(args)
+    authorization = load_forgerynet_authorization_evidence(
+        Path(args.authorization_path).expanduser() if args.authorization_path else None
+    )
+
+    refusal_blockers: list[str] = []
+    if discovery.get("status") != FORGERYNET_STATE_RESEARCH_ELIGIBLE:
+        refusal_blockers.append(
+            "discovery status is "
+            f"{discovery.get('status')}; a research split requires "
+            "PRESENT_RESEARCH_ELIGIBLE"
+        )
+    if authorization.get("status") != "SUPPLIED_NOT_ACCEPTED_BY_AGENT":
+        refusal_blockers.append(
+            "authorization evidence status is "
+            f"{authorization.get('status')}; owner-recorded authorization is "
+            "required before a ForgeryNet research split is created"
+        )
+    if refusal_blockers:
+        payload = {
+            "status": "BLOCKED",
+            "discovery_status": discovery.get("status"),
+            "discovery_finding": discovery.get("finding"),
+            "authorization_evidence": authorization,
+            "blockers": sorted(set(refusal_blockers)),
+            "claim_boundary": (
+                "No split file was written. This workflow never approves a "
+                "research split, accepts terms or creates a TrainingAuthorization."
+            ),
+        }
+        _print_json(payload)
+        return 2
+
+    plan = split_manifest(
+        records,
+        ratios=tuple(args.ratios),
+        seed=args.seed,
+        group_policy=args.group_policy,
+        allow_unknown_groups=False,
+    )
+    output_dir = Path(args.output_dir).expanduser()
+    paths = write_split_manifest(plan, output_dir, overwrite=args.force)
+    leakage = check_split_leakage(plan.splits, group_policy=args.group_policy)
+    leakage_path = write_json_report(
+        leakage, output_dir / "forgerynet_split_leakage.json", overwrite=args.force
+    )
+    payload = {
+        "status": "completed" if leakage["status"] == "COMPLETED" else "BLOCKED",
+        "outputs": {name: str(path.resolve()) for name, path in paths.items()},
+        "leakage_report": str(leakage_path.resolve()),
+        "group_policy": args.group_policy,
+        "split_report": plan.report,
+        "leakage": leakage,
+        "claim_boundary": (
+            "Group-aware candidate split over an authorized local copy. The split "
+            "is not an approval; training still requires a scoped written "
+            "TrainingAuthorization."
+        ),
+    }
+    _print_json(payload)
+    return 0 if leakage["status"] == "COMPLETED" else 2
 
 
 _COMMANDS = {
@@ -1053,6 +1304,9 @@ _COMMANDS = {
     "forgerynet-discover": _cmd_forgerynet_discover,
     "forgerynet-audit": _cmd_forgerynet_audit,
     "forgerynet-readiness": _cmd_forgerynet_readiness,
+    "forgerynet-inventory": _cmd_forgerynet_inventory,
+    "forgerynet-integrity": _cmd_forgerynet_integrity,
+    "forgerynet-split": _cmd_forgerynet_split,
 }
 
 

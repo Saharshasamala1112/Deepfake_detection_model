@@ -75,6 +75,7 @@ def test_capability_declarations_are_explicit_and_claim_free():
 
     assert report["status_counts"]["IMPLEMENTED AND TESTED"] >= 3
     assert CAPABILITIES["audio_spoof_detection"].implementation_status == "NOT IMPLEMENTED"
+    assert CAPABILITIES["video_temporal_model"].implementation_status == "IMPLEMENTED AND TESTED"
     assert CAPABILITIES["video_temporal_model"].runtime_status == "NOT_SUPPORTED"
     assert CAPABILITIES["fusion_interface"].implementation_status == "PARTIALLY IMPLEMENTED"
     assert (

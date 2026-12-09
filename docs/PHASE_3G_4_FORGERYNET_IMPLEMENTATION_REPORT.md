@@ -16,7 +16,7 @@ This report uses only the required status labels. Successful synthetic tests do 
 | ForgeryNet onboarding orchestration | IMPLEMENTED AND TESTED | Added `data_engineering/forgerynet_onboarding.py` with discovery, inventory, governance, dataset-gate and experiment-gate readiness composition. |
 | CLI, adapter, package wiring | IMPLEMENTED AND TESTED | Registered the adapter and added `forgerynet-discover`, `forgerynet-audit`, `forgerynet-readiness`; command help is machine-readable. |
 | Additive registry update | IMPLEMENTED AND TESTED | Existing `forgerynet` registry entry remains `BLOCKED`, `licence.accepted: false`, local availability `NOT_PRESENT`; added the four official sources and a caller-checksum manual step. |
-| Phase 3G.4 documentation | IMPLEMENTED AND TESTED | Added specification, onboarding guide, governance audit and this report. |
+| Phase 3G.4 documentation | IMPLEMENTED AND TESTED | Added specification, onboarding guide, metadata protocol, governance audit, integrity report and this report. |
 | Real ForgeryNet integration | BLOCKED | No authorized local root, authoritative annotations, verified checksum manifest, accepted terms, consent/provenance package, protected split or scoped authorization exists. |
 | Training/fine-tuning/evaluation | NOT IMPLEMENTED | No optimizer step, model comparison, metric table, accuracy claim or generalization claim was produced. |
 
@@ -30,7 +30,7 @@ This report uses only the required status labels. Successful synthetic tests do 
 | Full Python suite | IMPLEMENTED AND TESTED | `pytest -q` — 258 passed, 2 warnings. |
 | Compile check | IMPLEMENTED AND TESTED | `python3 -m py_compile data_engineering/adapters/forgerynet.py data_engineering/forgerynet_onboarding.py data_engineering/cli.py data_engineering/adapters/__init__.py data_engineering/__init__.py` — exit 0. |
 | Protected checkpoint hash verification | IMPLEMENTED AND TESTED | Both hashes unchanged. |
-| Markdown relative-link check | IMPLEMENTED AND TESTED | 99 relative links checked, 0 broken. |
+| Markdown relative-link check | IMPLEMENTED AND TESTED | 105 relative links checked, 0 broken. |
 | CLI help check | IMPLEMENTED AND TESTED | `python3 -m data_engineering.cli --help` includes the three ForgeryNet commands. |
 | Baseline before Phase 3G.4 code/tests in this session | IMPLEMENTED AND TESTED | 250 passed, 2 warnings. |
 
@@ -109,7 +109,7 @@ Both hashes match the prior audit; neither file was modified.
 | Focused Phase 3G.4 suite | 8 passed |
 | Final full suite | 258 passed, 2 warnings |
 | Compile check | IMPLEMENTED AND TESTED |
-| Markdown relative links | 99 checked, 0 broken |
+| Markdown relative links | 105 checked, 0 broken |
 
 ---
 

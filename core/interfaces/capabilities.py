@@ -82,11 +82,17 @@ CAPABILITIES: Mapping[str, CapabilityDeclaration] = {
         CapabilityDeclaration(
             capability_id="video_temporal_model",
             modality="video",
-            implementation_status="NOT IMPLEMENTED",
+            implementation_status="IMPLEMENTED AND TESTED",
             runtime_status="NOT_SUPPORTED",
-            description="No learned temporal encoder or sequential feature aggregation model exists.",
-            required_artifacts=(),
-            claim_boundary="No temporal-consistency or video-level deepfake claim is permitted.",
+            description=(
+                "Phase 3H.2 temporal architecture software: transformer/GRU sequence "
+                "models, feature extraction, masking and clip inference interfaces."
+            ),
+            required_artifacts=("core/models/temporal.py", "core/temporal/inference.py"),
+            claim_boundary=(
+                "Architecture software only. No trained temporal weights, no real-data "
+                "evaluation, and no temporal detection accuracy claim is permitted."
+            ),
         ),
         CapabilityDeclaration(
             capability_id="audio_spoof_detection",
@@ -283,7 +289,7 @@ def capability_report() -> dict[str, Any]:
         },
         "claim_boundary": (
             "Capability declarations describe software behavior only. No detection "
-            "accuracy, temporal modeling, audio detection, multimodal detection or "
+            "accuracy, trained temporal detection, audio detection, multimodal detection or "
             "Indic-language result is claimed."
         ),
     }

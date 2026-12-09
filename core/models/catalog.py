@@ -17,9 +17,12 @@ from core.model import ARCHITECTURE_NAME, DeepfakeModel
 from .configs import (
     PRETRAINED_PATH_REQUIRED,
     EfficientNetConfig,
+    TemporalGRUConfig,
+    TemporalTransformerConfig,
     XceptionConfig,
     config_from_mapping,
 )
+from .temporal import TemporalGRUDetector, TemporalTransformerDetector, build_temporal_model
 from .xception import XceptionStyleDetector, build_xception_model
 
 
@@ -146,7 +149,12 @@ class VisualModelSpec:
             raise ValueError(
                 f"invalid implementation status: {self.implementation_status}"
             )
-        if self.kind not in {"classifier", "feature_extractor", "unavailable"}:
+        if self.kind not in {
+            "classifier",
+            "feature_extractor",
+            "temporal_classifier",
+            "unavailable",
+        }:
             raise ValueError(f"invalid model kind: {self.kind}")
         if not all(
             isinstance(value, str) and value.strip()
@@ -240,6 +248,40 @@ VISUAL_MODEL_SPECS: Mapping[str, VisualModelSpec] = {
             ),
         ),
         VisualModelSpec(
+            model_id="temporal_transformer_v1",
+            version="1.0.0",
+            display_name="Temporal Transformer deepfake detector v1",
+            implementation_status="IMPLEMENTED AND TESTED",
+            kind="temporal_classifier",
+            input_contract="Feature sequence tensor (B, T, D), T>=1, with optional boolean mask (B, T).",
+            output_contract="One logit per clip (B, 1); higher logit means FAKE.",
+            pretrained_policy=(
+                "Default is from-scratch. pretrained=True requires an explicit local "
+                "verified checkpoint path; no automatic weight download exists."
+            ),
+            claim_boundary=(
+                "Software architecture only; no real-data training, accuracy, or "
+                "generalization claim is made."
+            ),
+        ),
+        VisualModelSpec(
+            model_id="temporal_gru_v1",
+            version="1.0.0",
+            display_name="Temporal GRU deepfake detector baseline v1",
+            implementation_status="IMPLEMENTED AND TESTED",
+            kind="temporal_classifier",
+            input_contract="Feature sequence tensor (B, T, D), T>=1, with optional boolean mask (B, T).",
+            output_contract="One logit per clip (B, 1); higher logit means FAKE.",
+            pretrained_policy=(
+                "Default is from-scratch. pretrained=True requires an explicit local "
+                "verified checkpoint path; no automatic weight download exists."
+            ),
+            claim_boundary=(
+                "Lightweight software baseline only; no real-data training, accuracy, or "
+                "generalization claim is made."
+            ),
+        ),
+        VisualModelSpec(
             model_id="vision_transformer_v1",
             version="0.0.0",
             display_name="Vision Transformer",
@@ -323,13 +365,23 @@ def load_pretrained_weights_safely(
 def build_visual_model(
     model_id: str | None = None,
     *,
-    config: EfficientNetConfig | XceptionConfig | Mapping[str, Any] | None = None,
+    config: (
+        EfficientNetConfig
+        | XceptionConfig
+        | TemporalTransformerConfig
+        | TemporalGRUConfig
+        | Mapping[str, Any]
+        | None
+    ) = None,
     pretrained: bool | None = None,
     pretrained_weights_path: str | None = None,
 ) -> Any:
-    """Build a phase-3B visual model from an explicit, versioned identifier."""
+    """Build a phase-3B/3H.2 visual or temporal model from an explicit identifier."""
 
-    if config is not None and isinstance(config, (EfficientNetConfig, XceptionConfig)):
+    if config is not None and isinstance(
+        config,
+        (EfficientNetConfig, XceptionConfig, TemporalTransformerConfig, TemporalGRUConfig),
+    ):
         active_id = config.model_id
         active_config: Any = config
     elif isinstance(config, Mapping):
@@ -356,7 +408,7 @@ def build_visual_model(
         raise UnsupportedArchitectureError(
             f"{spec.display_name} is {spec.implementation_status}; no model was built"
         )
-    if spec.kind != "classifier":
+    if spec.kind not in {"classifier", "temporal_classifier"}:
         raise UnsupportedArchitectureError(
             f"{active_id} is a {spec.kind}, not a classifier. "
             "Use the dedicated feature extractor API."
@@ -387,6 +439,12 @@ def build_visual_model(
     elif isinstance(active_config, XceptionConfig):
         model = build_xception_model(active_config)
         expected_architecture = XceptionStyleDetector.architecture
+    elif isinstance(active_config, TemporalTransformerConfig):
+        model = build_temporal_model(active_config.model_id, active_config)
+        expected_architecture = TemporalTransformerDetector.architecture
+    elif isinstance(active_config, TemporalGRUConfig):
+        model = build_temporal_model(active_config.model_id, active_config)
+        expected_architecture = TemporalGRUDetector.architecture
     else:
         raise UnsupportedArchitectureError(
             f"No factory is registered for config type {type(active_config).__name__}"
@@ -451,6 +509,7 @@ __all__ = [
     "VisualArchitecture",
     "VisualModelSpec",
     "build_image_model",
+    "build_temporal_model",
     "build_visual_model",
     "load_pretrained_weights_safely",
     "visual_architecture_report",

@@ -91,6 +91,9 @@ This README describes what is implemented and verified. Earlier documents in the
 | Phase 3G.4 ForgeryNet adapter/CLI/readiness | IMPLEMENTED AND TESTED | Read-only adapter, onboarding, three CLI commands and synthetic-only tests; registry remains `BLOCKED` |
 | Phase 3G.4 local discovery | BLOCKED | `INDICDEEPGUARD_FORGERYNET_ROOT` unset; documented candidate roots absent; expected `NOT_CONFIGURED` |
 | Phase 3G.4 real ForgeryNet research/training | BLOCKED | No authorized copy, checksum manifest, terms acceptance, provenance/consent package, protected split or scoped authorization |
+| Phase 3H.1 video ingestion/subsystem | IMPLEMENTED AND TESTED for synthetic fixtures; BLOCKED for real use | Video validation, metadata, deterministic sampling, frame preprocessing and clip construction implemented and tested; no temporal detector implemented |
+| Phase 3H.2 temporal architecture | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Temporal Transformer + GRU architectures, spatial feature extraction, masking, clip inference interfaces and catalog integration implemented and tested; no training/evaluation and no temporal detection performance claim |
+| Phase 3H.3 temporal localization | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Per-frame localization head over 3H.2 embeddings, deterministic suspicious-segment decoding and an additive evidence adapter implemented and tested; no trained localizer, no annotations and no localization accuracy claim |
 | Research-validated visual model | Not implemented | No authorised real-data trained and independently evaluated model |
 
 **No accuracy, precision, recall, F1, speedup, cross-dataset generalization or production-readiness claims are made for this repository.**
@@ -184,9 +187,30 @@ Phase 3G.3 documents:
 Phase 3G.4 documents:
 
 - [`docs/PHASE_3G_4_FORGERYNET_SPECIFICATION.md`](docs/PHASE_3G_4_FORGERYNET_SPECIFICATION.md) — verified official facts, source conflicts, assumptions and local discovery result
-- [`docs/PHASE_3G_4_ONBOARDING_GUIDE.md`](docs/PHASE_3G_4_ONBOARDING_GUIDE.md) — exact user-supplied inputs and read-only `forgerynet-*` workflow
-- [`docs/PHASE_3G_4_GOVERNANCE_AUDIT.md`](docs/PHASE_3G_4_GOVERNANCE_AUDIT.md) — registry, licence, integrity and gate evidence
-- [`docs/PHASE_3G_4_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_4_IMPLEMENTATION_REPORT.md) — final Phase 3G.4 evidence report
+- [`docs/PHASE_3G_4_FORGERYNET_ACCESS_GUIDE.md`](docs/PHASE_3G_4_FORGERYNET_ACCESS_GUIDE.md) — exact user-supplied inputs and read-only `forgerynet-*` workflow
+- [`docs/PHASE_3G_4_FORGERYNET_METADATA_PROTOCOL.md`](docs/PHASE_3G_4_FORGERYNET_METADATA_PROTOCOL.md) — explicit metadata mapping, cross-checks and localization annotation readiness
+- [`docs/PHASE_3G_4_FORGERYNET_GOVERNANCE_AUDIT.md`](docs/PHASE_3G_4_FORGERYNET_GOVERNANCE_AUDIT.md) — registry, twelve-dimension licence/integrity/gate evidence matrix
+- [`docs/PHASE_3G_4_FORGERYNET_INTEGRITY_REPORT.md`](docs/PHASE_3G_4_FORGERYNET_INTEGRITY_REPORT.md) — hashes, duplicate checks, leakage and presence findings
+- [`docs/PHASE_3G_4_FORGERYNET_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_4_FORGERYNET_IMPLEMENTATION_REPORT.md) — final Phase 3G.4 evidence report
+
+Phase 3H.1 documents:
+
+- [`docs/PHASE_3H_1_VIDEO_PREPROCESSING_SPECIFICATION.md`](docs/PHASE_3H_1_VIDEO_PREPROCESSING_SPECIFICATION.md) — video ingestion, validation, metadata, deterministic sampling, frame preprocessing and clip contracts
+- [`docs/PHASE_3H_1_VIDEO_SAMPLING_PROTOCOL.md`](docs/PHASE_3H_1_VIDEO_SAMPLING_PROTOCOL.md) — deterministic frame sampling strategies and clip planning protocol
+- [`docs/PHASE_3H_1_VIDEO_PREPROCESSING_REPORT.md`](docs/PHASE_3H_1_VIDEO_PREPROCESSING_REPORT.md) — Phase 3H.1 implementation, testing and final status report
+
+Phase 3H.2 documents:
+
+- [`docs/PHASE_3H_2_TEMPORAL_ARCHITECTURE_SPECIFICATION.md`](docs/PHASE_3H_2_TEMPORAL_ARCHITECTURE_SPECIFICATION.md) — temporal transformer/GRU architecture, contracts, masking and evidence boundaries
+- [`docs/PHASE_3H_2_TEMPORAL_MODEL_PROTOCOL.md`](docs/PHASE_3H_2_TEMPORAL_MODEL_PROTOCOL.md) — temporal input/inference/checkpoint/evidence protocol
+- [`docs/PHASE_3H_2_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_2_IMPLEMENTATION_REPORT.md) — Phase 3H.2 implementation, tests, regressions and status report
+
+Phase 3H.3 documents:
+
+- [`docs/PHASE_3H_3_TEMPORAL_LOCALIZATION_SPECIFICATION.md`](docs/PHASE_3H_3_TEMPORAL_LOCALIZATION_SPECIFICATION.md) — localization architecture, data flow, contracts and schema boundaries
+- [`docs/PHASE_3H_3_LOCALIZATION_MODEL_PROTOCOL.md`](docs/PHASE_3H_3_LOCALIZATION_MODEL_PROTOCOL.md) — localization input/output, configuration, checkpoint and evidence protocol
+- [`docs/PHASE_3H_3_SEGMENT_DECODING_PROTOCOL.md`](docs/PHASE_3H_3_SEGMENT_DECODING_PROTOCOL.md) — thresholding, gap merging, filtering, interval conventions and worked examples
+- [`docs/PHASE_3H_3_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_3_IMPLEMENTATION_REPORT.md) — Phase 3H.3 implementation, tests, regressions and status report
 
 Synthetic fixtures are in [`examples/`](examples/README.md).
 
@@ -699,7 +723,7 @@ python -m data_engineering.cli forgerynet-readiness \
   --output /absolute/path/to/forgerynet_readiness.json --force
 ```
 
-`forgerynet-discover` writes a candidate manifest only; `forgerynet-audit` and `forgerynet-readiness` are expected to return exit `2` with `BLOCKED` while the registry entry is blocked. No command downloads data, accepts terms, creates a `TrainingAuthorization`, trains a model or writes a protected checkpoint. See [`docs/PHASE_3G_4_ONBOARDING_GUIDE.md`](docs/PHASE_3G_4_ONBOARDING_GUIDE.md) for exact schemas and all seven discovery states.
+`forgerynet-discover` writes a candidate manifest only; `forgerynet-audit` and `forgerynet-readiness` are expected to return exit `2` with `BLOCKED` while the registry entry is blocked. No command downloads data, accepts terms, creates a `TrainingAuthorization`, trains a model or writes a protected checkpoint. See [`docs/PHASE_3G_4_FORGERYNET_ACCESS_GUIDE.md`](docs/PHASE_3G_4_FORGERYNET_ACCESS_GUIDE.md) for exact schemas and all seven discovery states.
 
 ---
 
@@ -730,7 +754,7 @@ python -m data_engineering.cli forgerynet-readiness \
 
 1. **Complete Phase 3G.2A — first DFDC Preview onboarding:** manually supply an authorized local Preview copy, explicit annotations, owner-recorded terms/provenance evidence and an opaque version; run the read-only `dfdc-*` workflow; update the registry from `BLOCKED`; create a protected group-disjoint split; obtain scoped approval; then run a separately approved training/evaluation job. See [`docs/PHASE_3G_2A_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_2A_IMPLEMENTATION_REPORT.md).
 2. **Complete Phase 3G.1 — FaceForensics++ onboarding:** use the separate read-only `ff-*` workflow with its own authorized root, annotations and governance evidence. See [`docs/PHASE_3G_1_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_1_IMPLEMENTATION_REPORT.md).
-3. **Complete Phase 3G.4 — ForgeryNet onboarding:** independently supply an authorized local copy, caller-verified checksums, official list files with per-file line annotations, explicit identity/source metadata, accepted permitted-use evidence, a protected split and scoped approval; run the read-only `forgerynet-*` workflow before any registry change. See [`docs/PHASE_3G_4_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_4_IMPLEMENTATION_REPORT.md).
+3. **Complete Phase 3G.4 — ForgeryNet onboarding:** independently supply an authorized local copy, caller-verified checksums, official list files with per-file line annotations, explicit identity/source metadata, accepted permitted-use evidence, a protected split and scoped approval; run the read-only `forgerynet-*` workflow before any registry change. See [`docs/PHASE_3G_4_FORGERYNET_IMPLEMENTATION_REPORT.md`](docs/PHASE_3G_4_FORGERYNET_IMPLEMENTATION_REPORT.md).
 4. Face-aware visual training and genuine cross-dataset evaluation on real held-out data.
 5. Speech-aware audio detection and Telugu/Indic evaluation (no audio model or verified Telugu corpus exists yet).
 6. Temporal modelling and reliability-aware multimodal fusion.

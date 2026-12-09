@@ -33,7 +33,14 @@ from .adapters.forgerynet import (
 )
 from .faceforensics_onboarding import check_split_leakage
 from .governance import validate_governance
-from .manifest import compute_file_hash, is_sentinel, resolve_file_path, validate_records
+from .manifest import (
+    UNAVAILABLE,
+    UNKNOWN,
+    compute_file_hash,
+    is_sentinel,
+    resolve_file_path,
+    validate_records,
+)
 from .registry import get_entry, load_registry, registry_blockers
 from .splitting import find_duplicate_hashes
 
@@ -130,6 +137,75 @@ REQUIRED_USER_INPUTS = (
 )
 
 _LABEL_SOURCE = "owner_annotation_traceable_to_official_list_line"
+
+# Phase 3G.4 section 7: the twelve-dimension governance evidence profile.
+GOVERNANCE_EVIDENCE_DIMENSIONS = (
+    "dataset_specific_licence",
+    "software_repository_licence",
+    "user_access_approval",
+    "permitted_research_use",
+    "educational_use_restrictions",
+    "commercial_use_restrictions",
+    "redistribution",
+    "derived_models_and_derivatives",
+    "subject_consent_and_provenance_disclosures",
+    "attribution_requirements",
+    "dataset_version",
+    "annotation_provenance",
+)
+
+EVIDENCE_STATUSES = (
+    "VERIFIED",
+    "UNVERIFIED",
+    "MISSING",
+    "CONFLICT",
+    "NOT_APPLICABLE",
+)
+
+_PROFILE_RULES = (
+    "The software repository licence never governs the dataset; the README's "
+    "non-commercial restriction is recorded as a software fact only.",
+    "Public download availability is never treated as permission for research use.",
+    "An unavailable or ambiguous dataset licence blocks research eligibility.",
+    "The registry entry is never changed to approved without owner-recorded evidence.",
+)
+
+# Phase 3G.4 section 9: localization readiness is reported per annotation kind.
+LOCALIZATION_CATEGORIES = (
+    "spatial_manipulation_masks",
+    "image_localization_annotations",
+    "temporal_manipulated_segment_annotations",
+    "video_frame_references",
+    "timestamp_conventions",
+    "original_to_manipulated_correspondence",
+)
+
+_LOCALIZATION_KEYWORDS = {
+    "spatial_manipulation_masks": ("spatial", "mask"),
+    "image_localization_annotations": ("localization", "localisation", "bbox", "segmentation"),
+    "temporal_manipulated_segment_annotations": ("temporal", "segment", "interval"),
+    "video_frame_references": ("frame",),
+    "timestamp_conventions": ("timestamp", "timecode", "time_code"),
+    "original_to_manipulated_correspondence": ("correspondence", "paired", "original_file"),
+}
+
+# Directory name documented by Readme.txt in the official repository.
+_DOCUMENTED_SPATIAL_DIRECTORY = "spatial_localize"
+
+
+def _evidence_item(
+    name: str, status: str, evidence: str, notes: Optional[list[str]] = None
+) -> dict[str, Any]:
+    if status not in EVIDENCE_STATUSES:
+        raise ValueError(f"unsupported evidence status {status!r}")
+    if name not in GOVERNANCE_EVIDENCE_DIMENSIONS:
+        raise ValueError(f"unsupported governance dimension {name!r}")
+    return {
+        "dimension": name,
+        "status": status,
+        "evidence": evidence,
+        "notes": list(notes or []),
+    }
 
 
 def discover_dataset(
@@ -298,6 +374,495 @@ def _authorization_evidence(adapter_result: Optional[Mapping[str, Any]]) -> dict
     details = adapter_result.get("details", {})
     evidence = details.get("authorization_evidence")
     return dict(evidence) if isinstance(evidence, Mapping) else {"status": "NOT_SUPPLIED"}
+
+
+def build_governance_evidence_profile(
+    records: Any = None,
+    *,
+    registry: Optional[Mapping[str, Any]] = None,
+    access_evidence: Optional[Mapping[str, Any]] = None,
+    authorization_evidence: Optional[Mapping[str, Any]] = None,
+    inventory: Optional[Mapping[str, Any]] = None,
+) -> dict[str, Any]:
+    """Build the Phase 3G.4 twelve-dimension governance evidence profile.
+
+    Every dimension is evaluated separately with one of the five evidence
+    statuses. ``VERIFIED`` means evidence exists and was cross-checked by this
+    workflow against a supplied source; it never means dataset-owner approval,
+    licence acceptance, consent or research permission. No evidence is inferred:
+    absence or ambiguity is reported as ``MISSING`` or ``CONFLICT``.
+    """
+
+    active_registry = registry if registry is not None else load_registry()
+    entry = get_entry(active_registry, DATASET_ID)
+    normalized = validate_records(records) if records is not None else []
+    access = dict(access_evidence or {})
+    authorization = dict(authorization_evidence or {})
+
+    licence = entry.get("licence", {})
+    licence_status = str(licence.get("status", ""))
+    licence_accepted = licence.get("accepted") is True
+    registry_access = str(entry.get("access", {}).get("status", ""))
+
+    if licence_status in {"CONFLICT", "AMBIGUOUS"}:
+        dimensions_license = _evidence_item(
+            "dataset_specific_licence",
+            "CONFLICT",
+            f"registry licence status is {licence_status!r}",
+            ["Conflicting or ambiguous dataset licence statements block research "
+             "eligibility."],
+        )
+    elif licence_status == "VERIFIED" and licence_accepted:
+        dimensions_license = _evidence_item(
+            "dataset_specific_licence",
+            "VERIFIED",
+            "registry records a verified dataset licence with owner-recorded acceptance",
+        )
+    elif licence_status in {"", "UNVERIFIED"}:
+        dimensions_license = _evidence_item(
+            "dataset_specific_licence",
+            "MISSING",
+            "no dataset-specific licence evidence is recorded",
+            ["The repository README restriction is a software statement and does not "
+             "supply a dataset licence."],
+        )
+    else:
+        licence_notes = [
+            f"registry licence status is {licence_status!r}; a source link alone is "
+            "not licence text"
+        ]
+        if not licence_accepted:
+            licence_notes.append("owner-recorded licence acceptance is missing")
+        dimensions_license = _evidence_item(
+            "dataset_specific_licence",
+            "UNVERIFIED",
+            "only a licence source link is recorded; no licence text was supplied "
+            "for the local copy",
+            licence_notes,
+        )
+
+    software_licence = _evidence_item(
+        "software_repository_licence",
+        "VERIFIED",
+        "the official repository README restricts the software to non-commercial "
+        "research and educational purposes (verified 2026-12-01)",
+        ["Recorded as a software fact only; it never governs the dataset."],
+    )
+
+    access_status = str(access.get("status", "NOT_RECORDED"))
+    if access_status == "GRANTED":
+        access_approval = _evidence_item(
+            "user_access_approval",
+            "UNVERIFIED",
+            "caller-supplied access evidence reports GRANTED",
+            ["Caller-supplied only; this workflow does not verify access against the "
+             "dataset owner and creates no approval.",
+             f"registry access status is {registry_access!r}"],
+        )
+    elif access_status == "PENDING":
+        access_approval = _evidence_item(
+            "user_access_approval",
+            "UNVERIFIED",
+            "caller-supplied access evidence reports PENDING",
+            ["Approval is pending; no approval may be inferred from it.",
+             f"registry access status is {registry_access!r}"],
+        )
+    elif access_status == "DENIED":
+        access_approval = _evidence_item(
+            "user_access_approval",
+            "MISSING",
+            "caller-supplied access evidence reports DENIED",
+            ["A recorded denial is not an approval."],
+        )
+    else:
+        access_approval = _evidence_item(
+            "user_access_approval",
+            "MISSING",
+            "no user access approval evidence was supplied",
+            [f"registry access status is {registry_access!r}"],
+        )
+
+    authorization_status = str(authorization.get("status", "NOT_SUPPLIED"))
+    research_allowed = entry.get("research_use", {}).get("allowed") is True
+    if authorization_status == "SUPPLIED_NOT_ACCEPTED_BY_AGENT":
+        permitted_use = _evidence_item(
+            "permitted_research_use",
+            "UNVERIFIED",
+            "owner-recorded authorization evidence supplies a permitted-use scope",
+            ["Recorded as evidence only; this workflow does not verify it against the "
+             "owner and never creates a TrainingAuthorization."],
+        )
+    elif authorization_status == "SOFTWARE_TEST_ONLY":
+        permitted_use = _evidence_item(
+            "permitted_research_use",
+            "MISSING",
+            "supplied authorization evidence is limited to SOFTWARE_TEST_ONLY",
+            ["Software-test evidence can never permit research use."],
+        )
+    elif authorization_status in {"INVALID", "INCOMPLETE"}:
+        permitted_use = _evidence_item(
+            "permitted_research_use",
+            "MISSING",
+            f"authorization evidence is {authorization_status}",
+            ["Unusable evidence is reported, never repaired or assumed."],
+        )
+    elif research_allowed:
+        permitted_use = _evidence_item(
+            "permitted_research_use",
+            "MISSING",
+            "no owner-recorded permitted-use evidence exists for this copy",
+            ["The registry records research use as conditional; public download "
+             "availability is never treated as permission."],
+        )
+    else:
+        permitted_use = _evidence_item(
+            "permitted_research_use",
+            "MISSING",
+            "research use is not permitted by any recorded evidence",
+            [str(entry.get("research_use", {}).get("reason") or "research use is not allowed")],
+        )
+
+    educational_use = _evidence_item(
+        "educational_use_restrictions",
+        "VERIFIED",
+        "the official repository README permits non-commercial research and "
+        "educational use",
+        ["Recorded from the official README; the dataset licence itself remains "
+         "unverified."],
+    )
+    commercial_use = _evidence_item(
+        "commercial_use_restrictions",
+        "VERIFIED",
+        "the official repository README restricts use to non-commercial purposes",
+        ["A commercial-use restriction is not a research grant."],
+    )
+    redistribution = _evidence_item(
+        "redistribution",
+        "MISSING",
+        "no dataset licence text records redistribution terms",
+        ["The software README restriction does not establish dataset redistribution "
+         "rights."],
+    )
+    derivatives = _evidence_item(
+        "derived_models_and_derivatives",
+        "MISSING",
+        "no dataset licence text records derived-model or derivative terms",
+        ["No derived-model right is assumed from the software repository licence."],
+    )
+
+    if not normalized:
+        consent_provenance = _evidence_item(
+            "subject_consent_and_provenance_disclosures",
+            "MISSING",
+            "no local records carry subject consent or provenance disclosures",
+            ["The reviewed official sources document no per-file consent annotation "
+             "for ForgeryNet."],
+        )
+    else:
+        consent_gaps = [
+            str(record["sample_id"])
+            for record in normalized
+            if record.get("consent_status") in {UNKNOWN, UNAVAILABLE}
+        ]
+        provenance_gaps = [
+            str(record["sample_id"])
+            for record in normalized
+            if any(
+                is_sentinel(record.get(field))
+                for field in ("original_source_id", "collection_source")
+            )
+        ]
+        if consent_gaps or provenance_gaps:
+            consent_provenance = _evidence_item(
+                "subject_consent_and_provenance_disclosures",
+                "MISSING",
+                f"{len(consent_gaps)} records lack consent evidence and "
+                f"{len(provenance_gaps)} records lack provenance evidence",
+                ["Missing evidence is reported per record and never inferred."],
+            )
+        else:
+            consent_provenance = _evidence_item(
+                "subject_consent_and_provenance_disclosures",
+                "UNVERIFIED",
+                f"all {len(normalized)} records carry explicit owner-declared consent "
+                "and provenance values",
+                ["Owner-declared only; no independent subject-consent record exists "
+                 "in the reviewed official sources."],
+            )
+
+    attribution = _evidence_item(
+        "attribution_requirements",
+        "UNVERIFIED",
+        "the paper documents Creative Commons Attribution for the original source "
+        "datasets; ForgeryNet-specific attribution terms were not confirmed",
+        ["Original-dataset attribution is not a ForgeryNet attribution requirement."],
+    )
+
+    versions = sorted(
+        set(
+            str(record.get("metadata", {}).get("dataset_version"))
+            for record in normalized
+            if isinstance(record.get("metadata", {}).get("dataset_version"), str)
+            and not is_sentinel(record["metadata"]["dataset_version"])
+        )
+    )
+    if inventory is not None and inventory.get("dataset_versions"):
+        versions = sorted(set(versions) | set(inventory["dataset_versions"]))
+    if len(versions) > 1:
+        dataset_version = _evidence_item(
+            "dataset_version",
+            "CONFLICT",
+            f"{len(versions)} conflicting dataset versions are recorded: {versions}",
+            ["A single verified dataset version is required before research use."],
+        )
+    elif len(versions) == 1:
+        dataset_version = _evidence_item(
+            "dataset_version",
+            "UNVERIFIED",
+            f"one locally recorded opaque dataset version: {versions[0]}",
+            ["Official sources publish a 05/2021 release, not a dataset version "
+             "identifier, so the local value cannot be matched to an official version."],
+        )
+    else:
+        dataset_version = _evidence_item(
+            "dataset_version",
+            "MISSING",
+            "no dataset version is recorded for any sample",
+            ["Official sources publish a 05/2021 release, not a version identifier."],
+        )
+
+    if not normalized:
+        annotation_provenance = _evidence_item(
+            "annotation_provenance",
+            "MISSING",
+            "no local records carry annotation provenance",
+            ["The official list files are not present in this checkout."],
+        )
+    else:
+        provenance_missing = [
+            str(record["sample_id"])
+            for record in normalized
+            if is_sentinel(record.get("metadata", {}).get("annotation_provenance"))
+            or not isinstance(record.get("metadata", {}).get("official_annotation_file"), str)
+            or not isinstance(record.get("metadata", {}).get("official_annotation_line"), int)
+            or record.get("metadata", {}).get("label_source") != _LABEL_SOURCE
+        ]
+        if provenance_missing:
+            annotation_provenance = _evidence_item(
+                "annotation_provenance",
+                "MISSING",
+                f"{len(provenance_missing)} records lack traceable annotation provenance",
+                ["Each record must name its official list file and line."],
+            )
+        else:
+            annotation_provenance = _evidence_item(
+                "annotation_provenance",
+                "VERIFIED",
+                f"all {len(normalized)} records name their official list file and line "
+                "and were cross-checked against that line by the adapter",
+                ["The caller-supplied list file itself is not authenticated against "
+                 "the dataset owner."],
+            )
+
+    dimensions = [
+        dimensions_license,
+        software_licence,
+        access_approval,
+        permitted_use,
+        educational_use,
+        commercial_use,
+        redistribution,
+        derivatives,
+        consent_provenance,
+        attribution,
+        dataset_version,
+        annotation_provenance,
+    ]
+    unresolved = [
+        f"{item['dimension']}: {item['status']}"
+        for item in dimensions
+        if item["status"] in {"MISSING", "CONFLICT", "UNVERIFIED"}
+    ]
+    eligibility = (
+        "BLOCKED"
+        if dimensions_license["status"] != "VERIFIED"
+        or any(item["status"] in {"MISSING", "CONFLICT"} for item in dimensions)
+        else "EVIDENCE_REVIEW_PENDING"
+    )
+    return {
+        "status": "COMPLETED",
+        "dimensions": dimensions,
+        "dimension_count": len(dimensions),
+        "evidence_statuses": list(EVIDENCE_STATUSES),
+        "observed_statuses": sorted({item["status"] for item in dimensions}),
+        "research_eligibility": eligibility,
+        "blockers": unresolved,
+        "rules": list(_PROFILE_RULES),
+        "claim_boundary": (
+            "Evidence statuses record what was supplied and cross-checked in this "
+            "checkout. VERIFIED never means dataset-owner approval, licence "
+            "acceptance, consent or research permission, and this profile never "
+            "changes the registry."
+        ),
+    }
+
+
+def _declared_localization_keys(records: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """List caller-declared localization-related metadata keys per category."""
+
+    declared: dict[str, list[str]] = {}
+    for record in records:
+        metadata = record.get("metadata", {})
+        if not isinstance(metadata, Mapping):
+            continue
+        for key in metadata:
+            lowered = str(key).lower()
+            for category, keywords in _LOCALIZATION_KEYWORDS.items():
+                if any(keyword in lowered for keyword in keywords):
+                    bucket = declared.setdefault(category, [])
+                    if str(key) not in bucket:
+                        bucket.append(str(key))
+                    break
+    return {category: sorted(keys) for category, keys in sorted(declared.items())}
+
+
+def _documented_spatial_directories(root: Optional[str]) -> list[str]:
+    """Find the Readme.txt-documented ``spatial_localize`` directory, if present."""
+
+    if not root:
+        return []
+    base = Path(root).expanduser()
+    if not base.is_dir():
+        return []
+    found: list[str] = []
+    try:
+        children = sorted(base.iterdir())
+    except OSError:
+        return []
+    for child in children:
+        if not child.is_dir():
+            continue
+        candidates = [child]
+        try:
+            candidates.extend(sorted(item for item in child.iterdir() if item.is_dir()))
+        except OSError:
+            pass
+        for directory in candidates:
+            if _DOCUMENTED_SPATIAL_DIRECTORY in directory.name.lower():
+                try:
+                    found.append(str(directory.relative_to(base)))
+                except ValueError:
+                    continue
+    return sorted(set(found))
+
+
+def build_localization_readiness(
+    records: Any = None,
+    *,
+    discovery: Optional[Mapping[str, Any]] = None,
+) -> dict[str, Any]:
+    """Report Phase 3G.4 section 9 spatial/temporal localization readiness.
+
+    Annotation availability, parsing, validation and research eligibility are
+    reported separately for every category. No mask, temporal interval or
+    timestamp convention is invented, and no learned-localization performance is
+    claimed. Phase 3E contracts are referenced only as capability contracts;
+    they are integrated into record handling only where an inspected official
+    annotation format supports them, which never happens without local files.
+    """
+
+    normalized = validate_records(records) if records is not None else []
+    active_discovery = dict(discovery or {})
+    root = active_discovery.get("root")
+    declared = _declared_localization_keys(normalized)
+    spatial_directories = _documented_spatial_directories(
+        str(root) if isinstance(root, str) else None
+    )
+
+    categories: dict[str, Any] = {}
+    for category in LOCALIZATION_CATEGORIES:
+        evidence: list[str] = []
+        declared_keys = declared.get(category, [])
+        if category == "spatial_manipulation_masks" and spatial_directories:
+            evidence.append(
+                "locally present documented directory: " + ", ".join(spatial_directories)
+            )
+        if declared_keys:
+            evidence.append(
+                "caller-declared metadata keys: " + ", ".join(declared_keys)
+            )
+        available = bool(evidence)
+        parsed = False
+        for key in declared_keys:
+            for record in normalized:
+                metadata = record.get("metadata", {})
+                if (
+                    isinstance(metadata, Mapping)
+                    and key in metadata
+                    and isinstance(metadata[key], (dict, list))
+                ):
+                    parsed = True
+                    break
+            if parsed:
+                break
+        categories[category] = {
+            "annotation_available": available,
+            "annotation_parsed": parsed,
+            "annotation_validated": False,
+            "annotation_research_eligible": False,
+            "evidence": evidence,
+            "notes": [
+                "Availability is a local observation (documented directory name or "
+                "caller-declared metadata key), not an official-format inspection.",
+                "Validation requires inspecting the actual official annotation "
+                "format, which was not available in this checkout.",
+            ],
+        }
+
+    from core.forensics.localization import localization_capability_report
+
+    capability = localization_capability_report()
+    return {
+        "status": "COMPLETED",
+        "readiness_status": "BLOCKED",
+        "categories": categories,
+        "local_facts": {
+            "root": root,
+            "documented_spatial_localize_directories": spatial_directories,
+            "declared_localization_metadata": declared,
+            "manifest_record_count": len(normalized),
+        },
+        "official_documentation": [
+            "Readme.txt in the official repository documents a Train/spatial_localize "
+            "directory alongside Train/images and Train/videos.",
+            "arXiv:2103.05630 describes four tasks: image forgery classification, "
+            "spatial forgery localization, video forgery classification and temporal "
+            "forgery localization.",
+            "No official mask, temporal interval, timestamp or correspondence file "
+            "format was inspected in this checkout.",
+        ],
+        "phase3e_integration": {
+            "status": "CONTRACT_REFERENCE_ONLY",
+            "contract": "core.forensics.localization.localization_capability_report",
+            "capability_report": capability,
+            "reason": (
+                "Phase 3E contracts are integrated into record handling only where "
+                "the official annotation format supports them. No official "
+                "localization annotation format was inspected, so no mask or "
+                "temporal interval conversion was attempted."
+            ),
+        },
+        "blockers": [
+            f"{category}: annotation not validated and not research-eligible"
+            for category in LOCALIZATION_CATEGORIES
+        ],
+        "claim_boundary": (
+            "No mask, temporal interval, timestamp convention or localization "
+            "performance is claimed. Nothing reported here is a learned-"
+            "localization result, and synthetic fixtures are never localization "
+            "evidence."
+        ),
+    }
 
 
 def build_training_readiness(
@@ -520,6 +1085,16 @@ def build_onboarding_audit(
     governance = validate_governance(
         normalized, base_dir=base_dir, registry=active_registry
     )
+    governance_profile = build_governance_evidence_profile(
+        normalized,
+        registry=active_registry,
+        access_evidence=active_discovery.get("access_evidence"),
+        authorization_evidence=_authorization_evidence(adapter_result),
+        inventory=inventory,
+    )
+    localization = build_localization_readiness(
+        normalized, discovery=active_discovery
+    )
     readiness = build_training_readiness(
         normalized,
         base_dir=base_dir,
@@ -530,11 +1105,17 @@ def build_onboarding_audit(
         splits=splits,
         registry=active_registry,
     )
+    evidence_gaps = [
+        f"governance evidence {item['dimension']}: {item['status']}"
+        for item in governance_profile["dimensions"]
+        if item["status"] in {"MISSING", "CONFLICT"}
+    ]
     blockers = sorted(
         set(
             list(readiness["blockers"])
             + list(governance.get("global_blockers", []))
             + list(registry_blockers(entry))
+            + evidence_gaps
         )
     )
     return {
@@ -552,6 +1133,8 @@ def build_onboarding_audit(
         "adapter": dict(adapter_result or {}),
         "inventory": inventory,
         "governance": governance,
+        "governance_evidence_profile": governance_profile,
+        "localization_readiness": localization,
         "training_readiness": readiness,
         "blockers": blockers,
         "required_user_inputs": list(REQUIRED_USER_INPUTS),
@@ -568,11 +1151,16 @@ __all__ = [
     "DATASET_SOURCE",
     "DOCUMENTED_LIMITATIONS",
     "ENV_ROOT",
+    "EVIDENCE_STATUSES",
+    "GOVERNANCE_EVIDENCE_DIMENSIONS",
+    "LOCALIZATION_CATEGORIES",
     "OFFICIAL_SOURCES",
     "REQUIRED_USER_INPUTS",
     "SOURCE_CONFLICTS",
     "build_experiment_readiness",
+    "build_governance_evidence_profile",
     "build_inventory",
+    "build_localization_readiness",
     "build_onboarding_audit",
     "build_training_readiness",
     "discover_dataset",

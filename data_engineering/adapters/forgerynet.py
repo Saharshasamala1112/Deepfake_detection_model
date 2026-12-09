@@ -49,6 +49,10 @@ STATE_RESEARCH_ELIGIBLE = "PRESENT_RESEARCH_ELIGIBLE"
 STATE_ACCESS_PENDING = "ACCESS_PENDING"
 STATE_ACCESS_DENIED = "ACCESS_DENIED"
 
+# Reported whenever no local dataset exists: no configured root, an absent
+# configured path, or access evidence recorded without any local copy.
+DATASET_NOT_PRESENT_FINDING = "BLOCKED — DATASET_NOT_PRESENT"
+
 DISCOVERY_STATES = frozenset(
     {
         STATE_NOT_CONFIGURED,
@@ -507,7 +511,10 @@ def discover_forgerynet_root(
         explicit_root, environ=environ, registry=active_registry
     )
     if access["status"] in {"DENIED", "PENDING"}:
-        return {
+        local_present = any(
+            Path(candidate["path"]).expanduser().exists() for candidate in candidates
+        )
+        access_report: dict[str, Any] = {
             "status": (
                 STATE_ACCESS_DENIED
                 if access["status"] == "DENIED"
@@ -518,6 +525,9 @@ def discover_forgerynet_root(
             "access_evidence": access,
             "search_scope": "explicit argument, environment variable and registry paths only",
         }
+        if not local_present:
+            access_report["finding"] = DATASET_NOT_PRESENT_FINDING
+        return access_report
 
     if not candidates:
         return {
@@ -525,6 +535,7 @@ def discover_forgerynet_root(
             "root": None,
             "configured": False,
             "access_evidence": access,
+            "finding": DATASET_NOT_PRESENT_FINDING,
             "governance_blockers": list(governance["blockers"]),
             "errors": [
                 f"No ForgeryNet root is configured. Supply --root or set {ENV_ROOT}; "
@@ -620,6 +631,7 @@ def discover_forgerynet_root(
         **base,
         "status": STATE_NOT_PRESENT,
         "root": None,
+        "finding": DATASET_NOT_PRESENT_FINDING,
         "errors": [
             f"Configured paths do not exist. Supply --root or set {ENV_ROOT}."
         ],
@@ -1110,6 +1122,7 @@ class ForgeryNetAdapter(StubDatasetAdapter):
 
 __all__ = [
     "DATASET_ID",
+    "DATASET_NOT_PRESENT_FINDING",
     "DATASET_SOURCE",
     "DISCOVERY_STATES",
     "ENV_ROOT",

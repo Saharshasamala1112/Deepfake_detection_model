@@ -90,6 +90,18 @@ class Settings:
     max_image_width: int
     max_image_height: int
     max_image_pixels: int
+    max_video_bytes: int = 2_000_000_000
+    max_video_duration_seconds: float = 1800.0
+    min_frame_width: int = 64
+    min_frame_height: int = 64
+    max_frames_per_pass: int = 64
+    allowed_video_extensions: tuple[str, ...] = (
+        ".mp4",
+        ".avi",
+        ".mov",
+        ".mkv",
+        ".webm",
+    )
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -127,6 +139,14 @@ class Settings:
             max_image_width=_env_positive_int("INDICDEEPGUARD_MAX_IMAGE_WIDTH", 4096),
             max_image_height=_env_positive_int("INDICDEEPGUARD_MAX_IMAGE_HEIGHT", 4096),
             max_image_pixels=_env_positive_int("INDICDEEPGUARD_MAX_IMAGE_PIXELS", 8_000_000),
+            max_video_bytes=_env_positive_int("INDICDEEPGUARD_MAX_VIDEO_BYTES", 2_000_000_000),
+            max_video_duration_seconds=_env_positive_float(
+                "INDICDEEPGUARD_MAX_VIDEO_DURATION_SECONDS", 1800.0
+            ),
+            min_frame_width=_env_positive_int("INDICDEEPGUARD_MIN_VIDEO_FRAME_WIDTH", 64),
+            min_frame_height=_env_positive_int("INDICDEEPGUARD_MIN_VIDEO_FRAME_HEIGHT", 64),
+            max_frames_per_pass=_env_positive_int("INDICDEEPGUARD_MAX_VIDEO_FRAMES_PER_PASS", 64),
+            allowed_video_extensions=(".mp4", ".avi", ".mov", ".mkv", ".webm"),
         )
 
     @property

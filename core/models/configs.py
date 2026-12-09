@@ -166,9 +166,147 @@ def config_from_mapping(model_id: str, values: Mapping[str, Any] | None = None):
     raise ValueError(f"Unknown Phase 3B model id: {model_id}")
 
 
+@dataclass(frozen=True)
+class TemporalTransformerConfig:
+    """Configuration for the Phase 3H.2 temporal transformer encoder."""
+
+    model_id: str = "temporal_transformer_v1"
+    version: str = "1.0.0"
+    feature_dim: int = 512
+    hidden_dim: int = 256
+    num_heads: int = 4
+    num_layers: int = 2
+    feedforward_dim: int = 512
+    dropout: float = 0.1
+    max_sequence_length: int = 128
+    num_classes: int = 1
+    pretrained: bool = False
+    pretrained_weights_path: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_identity(self.model_id, self.version)
+        for name in (
+            "feature_dim",
+            "hidden_dim",
+            "num_heads",
+            "num_layers",
+            "feedforward_dim",
+            "max_sequence_length",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.hidden_dim % self.num_heads != 0:
+            raise ValueError("hidden_dim must be divisible by num_heads")
+        if (
+            isinstance(self.dropout, bool)
+            or not isinstance(self.dropout, (int, float))
+            or not 0.0 <= float(self.dropout) < 1.0
+        ):
+            raise ValueError("dropout must be between 0 (inclusive) and 1 (exclusive)")
+        object.__setattr__(self, "dropout", float(self.dropout))
+        if isinstance(self.num_classes, bool) or self.num_classes != 1:
+            raise ValueError("TemporalTransformerConfig preserves the one-logit FAKE contract")
+        resolved_path = _validate_pretrained(self.pretrained, self.pretrained_weights_path)
+        object.__setattr__(self, "pretrained_weights_path", resolved_path)
+        if self.pretrained and resolved_path is None:
+            raise ValueError(PRETRAINED_PATH_REQUIRED)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "version": self.version,
+            "feature_dim": self.feature_dim,
+            "hidden_dim": self.hidden_dim,
+            "num_heads": self.num_heads,
+            "num_layers": self.num_layers,
+            "feedforward_dim": self.feedforward_dim,
+            "dropout": self.dropout,
+            "max_sequence_length": self.max_sequence_length,
+            "num_classes": self.num_classes,
+            "pretrained": self.pretrained,
+            "pretrained_weights_path": self.pretrained_weights_path,
+        }
+
+
+@dataclass(frozen=True)
+class TemporalGRUConfig:
+    """Configuration for the lightweight Phase 3H.2 GRU temporal baseline."""
+
+    model_id: str = "temporal_gru_v1"
+    version: str = "1.0.0"
+    feature_dim: int = 512
+    hidden_dim: int = 256
+    num_layers: int = 1
+    bidirectional: bool = False
+    dropout: float = 0.1
+    max_sequence_length: int = 128
+    num_classes: int = 1
+    pretrained: bool = False
+    pretrained_weights_path: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_identity(self.model_id, self.version)
+        for name in ("feature_dim", "hidden_dim", "num_layers", "max_sequence_length"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if not isinstance(self.bidirectional, bool):
+            raise ValueError("bidirectional must be a boolean")
+        if (
+            isinstance(self.dropout, bool)
+            or not isinstance(self.dropout, (int, float))
+            or not 0.0 <= float(self.dropout) < 1.0
+        ):
+            raise ValueError("dropout must be between 0 (inclusive) and 1 (exclusive)")
+        object.__setattr__(self, "dropout", float(self.dropout))
+        if self.num_layers == 1 and self.dropout > 0.0:
+            # torch GRU ignores dropout when num_layers==1; keep config explicit.
+            object.__setattr__(self, "dropout", float(self.dropout))
+        if isinstance(self.num_classes, bool) or self.num_classes != 1:
+            raise ValueError("TemporalGRUConfig preserves the one-logit FAKE contract")
+        resolved_path = _validate_pretrained(self.pretrained, self.pretrained_weights_path)
+        object.__setattr__(self, "pretrained_weights_path", resolved_path)
+        if self.pretrained and resolved_path is None:
+            raise ValueError(PRETRAINED_PATH_REQUIRED)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "version": self.version,
+            "feature_dim": self.feature_dim,
+            "hidden_dim": self.hidden_dim,
+            "num_layers": self.num_layers,
+            "bidirectional": self.bidirectional,
+            "dropout": self.dropout,
+            "max_sequence_length": self.max_sequence_length,
+            "num_classes": self.num_classes,
+            "pretrained": self.pretrained,
+            "pretrained_weights_path": self.pretrained_weights_path,
+        }
+
+
+def config_from_mapping(model_id: str, values: Mapping[str, Any] | None = None):
+    """Build a validated visual/temporal config from a JSON/CLI mapping."""
+
+    payload = dict(values or {})
+    payload.pop("model_id", None)
+    if model_id in {"efficientnet_b0", "efficientnet_b0_v1"}:
+        return EfficientNetConfig(**payload)
+    if model_id in {"xception_v1", "xception_style_v1"}:
+        return XceptionConfig(**payload)
+    if model_id in {"temporal_transformer_v1"}:
+        return TemporalTransformerConfig(**payload)
+    if model_id in {"temporal_gru_v1"}:
+        return TemporalGRUConfig(**payload)
+    raise ValueError(f"Unknown Phase 3B/3H.2 model id: {model_id}")
+
+
 __all__ = [
     "PRETRAINED_PATH_REQUIRED",
     "EfficientNetConfig",
+    "TemporalGRUConfig",
+    "TemporalTransformerConfig",
     "XceptionConfig",
     "config_from_mapping",
 ]
