@@ -102,6 +102,9 @@ class Settings:
         ".mkv",
         ".webm",
     )
+    video_api_enabled: bool = False
+    video_api_token: Optional[str] = None
+    video_api_max_upload_bytes: int = 200_000_000
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -147,6 +150,13 @@ class Settings:
             min_frame_height=_env_positive_int("INDICDEEPGUARD_MIN_VIDEO_FRAME_HEIGHT", 64),
             max_frames_per_pass=_env_positive_int("INDICDEEPGUARD_MAX_VIDEO_FRAMES_PER_PASS", 64),
             allowed_video_extensions=(".mp4", ".avi", ".mov", ".mkv", ".webm"),
+            video_api_enabled=_env_bool("INDICDEEPGUARD_VIDEO_API_ENABLED", False),
+            video_api_token=(
+                os.environ.get("INDICDEEPGUARD_VIDEO_API_TOKEN") or None
+            ),
+            video_api_max_upload_bytes=_env_positive_int(
+                "INDICDEEPGUARD_VIDEO_API_MAX_UPLOAD_BYTES", 200_000_000
+            ),
         )
 
     @property

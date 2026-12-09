@@ -95,6 +95,7 @@ This README describes what is implemented and verified. Earlier documents in the
 | Phase 3H.2 temporal architecture | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Temporal Transformer + GRU architectures, spatial feature extraction, masking, clip inference interfaces and catalog integration implemented and tested; no training/evaluation and no temporal detection performance claim |
 | Phase 3H.3 temporal localization | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Per-frame localization head over 3H.2 embeddings, deterministic suspicious-segment decoding and an additive evidence adapter implemented and tested; no trained localizer, no annotations and no localization accuracy claim |
 | Phase 3H.4 video forensic integration | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | End-to-end internal orchestration of 3H.1 ingestion, 3H.2 features/encoders, 3H.3 localization/decoding and existing evidence items with explicit model readiness; no API change, no trained model and no accuracy claim |
+| Phase 3H.5 experimental video API | IMPLEMENTED AND TESTED (software only); BLOCKED for production | Token-gated, disabled-by-default `POST /analyze/video` over the 3H.4 pipeline with bounded streaming upload, sanitized errors and no FAKE/REAL verdict; no trained model, no dataset and no frontend change |
 | Phase 3I temporal annotation governance | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data readiness | Versioned temporal annotation schema, validation, review protocol, provenance/licence/consent gates A–I and leakage-safe split audit; no dataset acquired and no eligibility state changed |
 | Research-validated visual model | Not implemented | No authorised real-data trained and independently evaluated model |
 
@@ -220,6 +221,13 @@ Phase 3H.4 documents:
 - [`docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md`](docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md) — stages, model readiness, checkpoint, error and evidence protocol
 - [`docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md`](docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md) — inspected API surface, no-change decision and proposed future video endpoint
 - [`docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md) — Phase 3H.4 implementation, tests, regressions and final report
+
+Phase 3H.5 documents:
+
+- [`docs/PHASE_3H_5_VIDEO_API_SPECIFICATION.md`](docs/PHASE_3H_5_VIDEO_API_SPECIFICATION.md) — experimental video API architecture, route, request/response contract and statuses
+- [`docs/PHASE_3H_5_VIDEO_API_SECURITY_PROTOCOL.md`](docs/PHASE_3H_5_VIDEO_API_SECURITY_PROTOCOL.md) — authentication, upload validation, temporary files, path safety and threat model
+- [`docs/PHASE_3H_5_VIDEO_API_MODEL_READINESS.md`](docs/PHASE_3H_5_VIDEO_API_MODEL_READINESS.md) — readiness states, verdict gating and checkpoint lifecycle
+- [`docs/PHASE_3H_5_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_5_IMPLEMENTATION_REPORT.md) — Phase 3H.5 implementation, tests, regressions and final report
 
 Phase 3I documents:
 

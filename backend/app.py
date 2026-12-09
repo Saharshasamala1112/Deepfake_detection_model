@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.routes.inference import router as inference_router
+from backend.routes.video import router as video_router
 from core.config import get_settings
 
 settings = get_settings()
@@ -41,6 +42,7 @@ app.add_middleware(
 settings.output_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/artifacts", StaticFiles(directory=str(settings.output_dir)), name="artifacts")
 app.include_router(inference_router)
+app.include_router(video_router)
 
 
 @app.exception_handler(HTTPException)
