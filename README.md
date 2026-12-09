@@ -95,6 +95,7 @@ This README describes what is implemented and verified. Earlier documents in the
 | Phase 3H.2 temporal architecture | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Temporal Transformer + GRU architectures, spatial feature extraction, masking, clip inference interfaces and catalog integration implemented and tested; no training/evaluation and no temporal detection performance claim |
 | Phase 3H.3 temporal localization | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Per-frame localization head over 3H.2 embeddings, deterministic suspicious-segment decoding and an additive evidence adapter implemented and tested; no trained localizer, no annotations and no localization accuracy claim |
 | Phase 3H.4 video forensic integration | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | End-to-end internal orchestration of 3H.1 ingestion, 3H.2 features/encoders, 3H.3 localization/decoding and existing evidence items with explicit model readiness; no API change, no trained model and no accuracy claim |
+| Phase 3I temporal annotation governance | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data readiness | Versioned temporal annotation schema, validation, review protocol, provenance/licence/consent gates A–I and leakage-safe split audit; no dataset acquired and no eligibility state changed |
 | Research-validated visual model | Not implemented | No authorised real-data trained and independently evaluated model |
 
 **No accuracy, precision, recall, F1, speedup, cross-dataset generalization or production-readiness claims are made for this repository.**
@@ -219,6 +220,15 @@ Phase 3H.4 documents:
 - [`docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md`](docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md) — stages, model readiness, checkpoint, error and evidence protocol
 - [`docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md`](docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md) — inspected API surface, no-change decision and proposed future video endpoint
 - [`docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md) — Phase 3H.4 implementation, tests, regressions and final report
+
+Phase 3I documents:
+
+- [`docs/PHASE_3I_TEMPORAL_ANNOTATION_SPECIFICATION.md`](docs/PHASE_3I_TEMPORAL_ANNOTATION_SPECIFICATION.md) — temporal annotation schema, interval semantics, validation and 3H.3 mapping
+- [`docs/PHASE_3I_ANNOTATION_REVIEW_PROTOCOL.md`](docs/PHASE_3I_ANNOTATION_REVIEW_PROTOCOL.md) — review statuses, adjudication and deterministic multi-annotation comparison
+- [`docs/PHASE_3I_DATA_GOVERNANCE_PROTOCOL.md`](docs/PHASE_3I_DATA_GOVERNANCE_PROTOCOL.md) — governance evidence requirements and readiness gates A–I
+- [`docs/PHASE_3I_LEAKAGE_AND_SPLIT_PROTOCOL.md`](docs/PHASE_3I_LEAKAGE_AND_SPLIT_PROTOCOL.md) — group-aware leakage checks and future localization metrics
+- [`docs/PHASE_3I_DATASET_READINESS_REPORT.md`](docs/PHASE_3I_DATASET_READINESS_REPORT.md) — per-dataset governance state and missing temporal evidence
+- [`docs/PHASE_3I_IMPLEMENTATION_REPORT.md`](docs/PHASE_3I_IMPLEMENTATION_REPORT.md) — Phase 3I implementation, tests, regressions and final report
 
 Synthetic fixtures are in [`examples/`](examples/README.md).
 

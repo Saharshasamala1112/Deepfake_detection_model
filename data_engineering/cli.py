@@ -32,6 +32,16 @@ from .adapters.forgerynet import (
     load_authorization_evidence as load_forgerynet_authorization_evidence,
 )
 from .audit import audit_manifest, write_json_report, write_markdown_report
+from .annotation_governance import (
+    assess_annotation_bundle,
+    load_annotation_bundle,
+)
+from .temporal_annotations import (
+    load_annotation_document,
+    summarize_annotation_quality,
+    validate_annotation_document,
+)
+from .temporal_leakage import detect_annotation_leakage
 from .dfdc_preview_onboarding import (
     build_experiment_readiness as build_dfdc_experiment_readiness,
     build_onboarding_audit as build_dfdc_onboarding_audit,
@@ -403,6 +413,42 @@ def build_parser() -> argparse.ArgumentParser:
         default="source_video",
     )
     forgerynet_split.add_argument("--force", action="store_true")
+
+    annotation_validate = subparsers.add_parser(
+        "annotation-validate",
+        help="Validate temporal annotation JSON documents (read-only)",
+    )
+    annotation_validate.add_argument(
+        "--annotations", nargs="+", required=True, metavar="FILE"
+    )
+    annotation_validate.add_argument("--output", default=None)
+    annotation_validate.add_argument("--force", action="store_true")
+
+    annotation_audit = subparsers.add_parser(
+        "annotation-audit",
+        help="Summarize temporal annotation quality and review state (read-only)",
+    )
+    annotation_audit.add_argument(
+        "--annotations", nargs="+", required=True, metavar="FILE"
+    )
+    annotation_audit.add_argument("--output", default=None)
+    annotation_audit.add_argument("--force", action="store_true")
+
+    annotation_leakage = subparsers.add_parser(
+        "annotation-leakage",
+        help="Audit annotation group leakage across a declared split (read-only)",
+    )
+    annotation_leakage.add_argument("--bundle", required=True, metavar="FILE")
+    annotation_leakage.add_argument("--output", default=None)
+    annotation_leakage.add_argument("--force", action="store_true")
+
+    annotation_readiness = subparsers.add_parser(
+        "annotation-readiness",
+        help="Evaluate temporal annotation readiness gates A-I (read-only)",
+    )
+    annotation_readiness.add_argument("--bundle", required=True, metavar="FILE")
+    annotation_readiness.add_argument("--output", default=None)
+    annotation_readiness.add_argument("--force", action="store_true")
 
     return parser
 
@@ -1280,6 +1326,94 @@ def _cmd_forgerynet_split(args: argparse.Namespace) -> int:
     return 0 if leakage["status"] == "COMPLETED" else 2
 
 
+def _cmd_annotation_validate(args: argparse.Namespace) -> int:
+    results = [
+        validate_annotation_document(
+            load_annotation_document(Path(raw))
+        ).to_dict()
+        for raw in args.annotations
+    ]
+    valid = all(item["valid"] for item in results)
+    payload = {
+        "command": "annotation-validate",
+        "status": "VALID" if valid else "INVALID",
+        "annotation_count": len(results),
+        "results": results,
+        "claim_boundary": (
+            "Schema validity is a software check, not research authorization."
+        ),
+    }
+    if args.output:
+        path = _write_new_json(payload, Path(args.output), args.force)
+        payload["output"] = str(path.resolve())
+    _print_json(payload)
+    return 0 if valid else 1
+
+
+def _cmd_annotation_audit(args: argparse.Namespace) -> int:
+    results = []
+    quality = []
+    for raw in args.annotations:
+        document = load_annotation_document(Path(raw))
+        results.append(validate_annotation_document(document).to_dict())
+        quality.append(summarize_annotation_quality(document))
+    payload = {
+        "command": "annotation-audit",
+        "status": "COMPLETED",
+        "annotation_count": len(results),
+        "valid_count": sum(1 for item in results if item["valid"]),
+        "results": results,
+        "quality": quality,
+        "claim_boundary": (
+            "Quality summaries describe declared annotations only; they are "
+            "not model performance or inter-annotator reliability."
+        ),
+    }
+    if args.output:
+        path = _write_new_json(payload, Path(args.output), args.force)
+        payload["output"] = str(path.resolve())
+    _print_json(payload)
+    return 0
+
+
+def _bundle_leakage(bundle: Mapping[str, Any]):
+    annotations = bundle.get("annotations")
+    if not isinstance(annotations, list) or not annotations:
+        raise ValueError("annotation bundle must supply a non-empty annotations list")
+    return detect_annotation_leakage(
+        annotations,
+        splits=bundle.get("splits"),
+        group_policy=str(bundle.get("group_policy", "identity")),
+        allow_unknown_groups=bool(bundle.get("allow_unknown_groups", False)),
+    )
+
+
+def _cmd_annotation_leakage(args: argparse.Namespace) -> int:
+    bundle = load_annotation_bundle(Path(args.bundle))
+    leakage = _bundle_leakage(bundle).to_dict()
+    payload = {
+        "command": "annotation-leakage",
+        "dataset_id": bundle.get("dataset_id"),
+        "leakage": leakage,
+        "claim_boundary": leakage["claim_boundary"],
+    }
+    if args.output:
+        path = _write_new_json(payload, Path(args.output), args.force)
+        payload["output"] = str(path.resolve())
+    _print_json(payload)
+    return 0 if leakage["status"] == "CLEAN" else 2
+
+
+def _cmd_annotation_readiness(args: argparse.Namespace) -> int:
+    bundle = load_annotation_bundle(Path(args.bundle))
+    report = assess_annotation_bundle(bundle)
+    if args.output:
+        path = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(path.resolve())
+    _print_json(report)
+    return 0 if report["readiness"]["overall_status"] == "READY" else 2
+
+
 _COMMANDS = {
     "validate": _cmd_validate,
     "audit": _cmd_audit,
@@ -1307,6 +1441,10 @@ _COMMANDS = {
     "forgerynet-inventory": _cmd_forgerynet_inventory,
     "forgerynet-integrity": _cmd_forgerynet_integrity,
     "forgerynet-split": _cmd_forgerynet_split,
+    "annotation-validate": _cmd_annotation_validate,
+    "annotation-audit": _cmd_annotation_audit,
+    "annotation-leakage": _cmd_annotation_leakage,
+    "annotation-readiness": _cmd_annotation_readiness,
 }
 
 
