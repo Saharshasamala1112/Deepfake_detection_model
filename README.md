@@ -94,6 +94,7 @@ This README describes what is implemented and verified. Earlier documents in the
 | Phase 3H.1 video ingestion/subsystem | IMPLEMENTED AND TESTED for synthetic fixtures; BLOCKED for real use | Video validation, metadata, deterministic sampling, frame preprocessing and clip construction implemented and tested; no temporal detector implemented |
 | Phase 3H.2 temporal architecture | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Temporal Transformer + GRU architectures, spatial feature extraction, masking, clip inference interfaces and catalog integration implemented and tested; no training/evaluation and no temporal detection performance claim |
 | Phase 3H.3 temporal localization | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Per-frame localization head over 3H.2 embeddings, deterministic suspicious-segment decoding and an additive evidence adapter implemented and tested; no trained localizer, no annotations and no localization accuracy claim |
+| Phase 3H.4 video forensic integration | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | End-to-end internal orchestration of 3H.1 ingestion, 3H.2 features/encoders, 3H.3 localization/decoding and existing evidence items with explicit model readiness; no API change, no trained model and no accuracy claim |
 | Research-validated visual model | Not implemented | No authorised real-data trained and independently evaluated model |
 
 **No accuracy, precision, recall, F1, speedup, cross-dataset generalization or production-readiness claims are made for this repository.**
@@ -211,6 +212,13 @@ Phase 3H.3 documents:
 - [`docs/PHASE_3H_3_LOCALIZATION_MODEL_PROTOCOL.md`](docs/PHASE_3H_3_LOCALIZATION_MODEL_PROTOCOL.md) — localization input/output, configuration, checkpoint and evidence protocol
 - [`docs/PHASE_3H_3_SEGMENT_DECODING_PROTOCOL.md`](docs/PHASE_3H_3_SEGMENT_DECODING_PROTOCOL.md) — thresholding, gap merging, filtering, interval conventions and worked examples
 - [`docs/PHASE_3H_3_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_3_IMPLEMENTATION_REPORT.md) — Phase 3H.3 implementation, tests, regressions and status report
+
+Phase 3H.4 documents:
+
+- [`docs/PHASE_3H_4_VIDEO_ANALYSIS_INTEGRATION_SPECIFICATION.md`](docs/PHASE_3H_4_VIDEO_ANALYSIS_INTEGRATION_SPECIFICATION.md) — end-to-end integration architecture, reused components and contracts
+- [`docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md`](docs/PHASE_3H_4_VIDEO_ANALYSIS_PROTOCOL.md) — stages, model readiness, checkpoint, error and evidence protocol
+- [`docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md`](docs/PHASE_3H_4_API_INTEGRATION_AND_COMPATIBILITY.md) — inspected API surface, no-change decision and proposed future video endpoint
+- [`docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md`](docs/PHASE_3H_4_IMPLEMENTATION_REPORT.md) — Phase 3H.4 implementation, tests, regressions and final report
 
 Synthetic fixtures are in [`examples/`](examples/README.md).
 
