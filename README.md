@@ -96,6 +96,9 @@ This README describes what is implemented and verified. Earlier documents in the
 | Phase 3H.3 temporal localization | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | Per-frame localization head over 3H.2 embeddings, deterministic suspicious-segment decoding and an additive evidence adapter implemented and tested; no trained localizer, no annotations and no localization accuracy claim |
 | Phase 3H.4 video forensic integration | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data validation | End-to-end internal orchestration of 3H.1 ingestion, 3H.2 features/encoders, 3H.3 localization/decoding and existing evidence items with explicit model readiness; no API change, no trained model and no accuracy claim |
 | Phase 3H.5 experimental video API | IMPLEMENTED AND TESTED (software only); BLOCKED for production | Token-gated, disabled-by-default `POST /analyze/video` over the 3H.4 pipeline with bounded streaming upload, sanitized errors and no FAKE/REAL verdict; no trained model, no dataset and no frontend change |
+| Phase 3J dataset intake audit | IMPLEMENTED AND TESTED (read-only audit); all datasets BLOCKED | Bounded local-root discovery found no dataset, media, archive or annotation file; DFDC work confirmed as code-only; governance and integrity remain unverified; no eligibility state changed |
+| Phase 3K research evaluation framework | IMPLEMENTED AND TESTED (software only); DATA_BLOCKED | Metrics, calibration/uncertainty, temporal localization evaluation, cross-dataset and robustness protocols, group-aware bootstrap and research-claim gates implemented and tested on synthetic inputs; no trained model, no real-data evaluation and no accuracy claim |
+| Phase 3L reproducibility and release controls | IMPLEMENTED AND TESTED (software only); research/production release BLOCKED | Provenance manifest, read-only checkpoint audit, reproducibility auditor, hash-chained audit trail and three-level release gates implemented and tested; software controls ready, research and production release blocked |
 | Phase 3I temporal annotation governance | IMPLEMENTED AND TESTED (software only); BLOCKED for real-data readiness | Versioned temporal annotation schema, validation, review protocol, provenance/licence/consent gates A–I and leakage-safe split audit; no dataset acquired and no eligibility state changed |
 | Research-validated visual model | Not implemented | No authorised real-data trained and independently evaluated model |
 
@@ -237,6 +240,35 @@ Phase 3I documents:
 - [`docs/PHASE_3I_LEAKAGE_AND_SPLIT_PROTOCOL.md`](docs/PHASE_3I_LEAKAGE_AND_SPLIT_PROTOCOL.md) — group-aware leakage checks and future localization metrics
 - [`docs/PHASE_3I_DATASET_READINESS_REPORT.md`](docs/PHASE_3I_DATASET_READINESS_REPORT.md) — per-dataset governance state and missing temporal evidence
 - [`docs/PHASE_3I_IMPLEMENTATION_REPORT.md`](docs/PHASE_3I_IMPLEMENTATION_REPORT.md) — Phase 3I implementation, tests, regressions and final report
+
+Phase 3J documents:
+
+- [`docs/PHASE_3J_DATASET_INVENTORY.md`](docs/PHASE_3J_DATASET_INVENTORY.md) — bounded local dataset inventory and DFDC acquisition-claim resolution
+- [`docs/PHASE_3J_GOVERNANCE_AND_AUTHORIZATION_AUDIT.md`](docs/PHASE_3J_GOVERNANCE_AND_AUTHORIZATION_AUDIT.md) — provenance, licence, consent and authorization evidence audit
+- [`docs/PHASE_3J_INTEGRITY_VERIFICATION_REPORT.md`](docs/PHASE_3J_INTEGRITY_VERIFICATION_REPORT.md) — dataset integrity findings and protected checkpoint verification
+- [`docs/PHASE_3J_ANNOTATION_COMPATIBILITY_REPORT.md`](docs/PHASE_3J_ANNOTATION_COMPATIBILITY_REPORT.md) — annotation format and 3I schema compatibility assessment
+- [`docs/PHASE_3J_READINESS_DECISION.md`](docs/PHASE_3J_READINESS_DECISION.md) — per-dataset gate decisions, blockers and unblocking evidence
+- [`docs/PHASE_3J_IMPLEMENTATION_REPORT.md`](docs/PHASE_3J_IMPLEMENTATION_REPORT.md) — Phase 3J implementation, findings, verification and final report
+
+Phase 3K documents:
+
+- [`docs/PHASE_3K_EVALUATION_PROTOCOL.md`](docs/PHASE_3K_EVALUATION_PROTOCOL.md) — reproducible evaluation protocol, leakage prevention and report contract
+- [`docs/PHASE_3K_METRICS_SPECIFICATION.md`](docs/PHASE_3K_METRICS_SPECIFICATION.md) — binary classification metric definitions and undefined-metric handling
+- [`docs/PHASE_3K_TEMPORAL_LOCALIZATION_EVALUATION.md`](docs/PHASE_3K_TEMPORAL_LOCALIZATION_EVALUATION.md) — frame-level and segment-level localization metrics
+- [`docs/PHASE_3K_CALIBRATION_AND_UNCERTAINTY.md`](docs/PHASE_3K_CALIBRATION_AND_UNCERTAINTY.md) — temperature scaling, calibration metrics, selective prediction
+- [`docs/PHASE_3K_CROSS_DATASET_GENERALIZATION.md`](docs/PHASE_3K_CROSS_DATASET_GENERALIZATION.md) — source-to-target protocol and leakage enforcement
+- [`docs/PHASE_3K_ROBUSTNESS_PROTOCOL.md`](docs/PHASE_3K_ROBUSTNESS_PROTOCOL.md) — deterministic transformation registry and methodology
+- [`docs/PHASE_3K_RESEARCH_READINESS_GATES.md`](docs/PHASE_3K_RESEARCH_READINESS_GATES.md) — research-claim statuses, evidence requirements and report statuses
+- [`docs/PHASE_3K_IMPLEMENTATION_REPORT.md`](docs/PHASE_3K_IMPLEMENTATION_REPORT.md) — Phase 3K implementation, tests, regressions and final report
+
+Phase 3L documents:
+
+- [`docs/PHASE_3L_EXPERIMENT_PROVENANCE_SPECIFICATION.md`](docs/PHASE_3L_EXPERIMENT_PROVENANCE_SPECIFICATION.md) — provenance manifest structure, validation and fingerprinting
+- [`docs/PHASE_3L_CHECKPOINT_AUDIT_PROTOCOL.md`](docs/PHASE_3L_CHECKPOINT_AUDIT_PROTOCOL.md) — read-only checkpoint hashing, protected baselines and calibration compatibility
+- [`docs/PHASE_3L_REPRODUCIBILITY_PROTOCOL.md`](docs/PHASE_3L_REPRODUCIBILITY_PROTOCOL.md) — reproducibility checks, status precedence and non-goals
+- [`docs/PHASE_3L_AUDIT_TRAIL_SPECIFICATION.md`](docs/PHASE_3L_AUDIT_TRAIL_SPECIFICATION.md) — hash-chained append-only events, verification and trusted-root limitation
+- [`docs/PHASE_3L_RELEASE_READINESS_PROTOCOL.md`](docs/PHASE_3L_RELEASE_READINESS_PROTOCOL.md) — software, research-artifact and production release separation
+- [`docs/PHASE_3L_IMPLEMENTATION_REPORT.md`](docs/PHASE_3L_IMPLEMENTATION_REPORT.md) — Phase 3L implementation, tests, regressions and final report
 
 Synthetic fixtures are in [`examples/`](examples/README.md).
 

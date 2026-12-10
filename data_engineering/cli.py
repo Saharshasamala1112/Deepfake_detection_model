@@ -42,6 +42,21 @@ from .temporal_annotations import (
     validate_annotation_document,
 )
 from .temporal_leakage import detect_annotation_leakage
+from core.evaluation import (
+    ResearchClaimEvidence,
+    assess_research_claim,
+    binary_classification_metrics,
+    calibration_summary,
+    fit_temperature,
+    temperature_scale,
+)
+from core.reproducibility import (
+    audit_checkpoint,
+    assess_release_readiness,
+    current_release_readiness,
+    inspect_audit_chain,
+    validate_provenance_payload,
+)
 from .dfdc_preview_onboarding import (
     build_experiment_readiness as build_dfdc_experiment_readiness,
     build_onboarding_audit as build_dfdc_onboarding_audit,
@@ -449,6 +464,69 @@ def build_parser() -> argparse.ArgumentParser:
     annotation_readiness.add_argument("--bundle", required=True, metavar="FILE")
     annotation_readiness.add_argument("--output", default=None)
     annotation_readiness.add_argument("--force", action="store_true")
+
+    evaluation_metrics = subparsers.add_parser(
+        "evaluation-metrics",
+        help="Compute binary classification metrics from a JSON sample file (read-only)",
+    )
+    evaluation_metrics.add_argument("--samples", required=True, metavar="FILE")
+    evaluation_metrics.add_argument("--threshold", type=float, default=0.5)
+    evaluation_metrics.add_argument("--output", default=None)
+    evaluation_metrics.add_argument("--force", action="store_true")
+
+    evaluation_calibration = subparsers.add_parser(
+        "evaluation-calibration",
+        help="Fit temperature scaling on an approved calibration/validation split (read-only)",
+    )
+    evaluation_calibration.add_argument("--samples", required=True, metavar="FILE")
+    evaluation_calibration.add_argument("--split-role", required=True)
+    evaluation_calibration.add_argument("--checkpoint-sha256", required=True)
+    evaluation_calibration.add_argument("--model-id", required=True)
+    evaluation_calibration.add_argument("--output", default=None)
+    evaluation_calibration.add_argument("--force", action="store_true")
+
+    evaluation_readiness = subparsers.add_parser(
+        "evaluation-readiness",
+        help="Assess the research-claim readiness gate from JSON evidence (read-only)",
+    )
+    evaluation_readiness.add_argument("--evidence", required=True, metavar="FILE")
+    evaluation_readiness.add_argument("--output", default=None)
+    evaluation_readiness.add_argument("--force", action="store_true")
+
+    provenance_validate = subparsers.add_parser(
+        "provenance-validate",
+        help="Validate an experiment provenance manifest (read-only)",
+    )
+    provenance_validate.add_argument("--manifest", required=True, metavar="FILE")
+    provenance_validate.add_argument("--output", default=None)
+    provenance_validate.add_argument("--force", action="store_true")
+
+    checkpoint_audit = subparsers.add_parser(
+        "checkpoint-audit",
+        help="Hash and audit one checkpoint without deserializing it (read-only)",
+    )
+    checkpoint_audit.add_argument("--checkpoint", required=True, metavar="FILE")
+    checkpoint_audit.add_argument("--base-dir", default=None)
+    checkpoint_audit.add_argument("--protected-sha256", default=None)
+    checkpoint_audit.add_argument("--output", default=None)
+    checkpoint_audit.add_argument("--force", action="store_true")
+
+    audit_chain_verify = subparsers.add_parser(
+        "audit-chain-verify",
+        help="Verify a Phase 3L audit hash chain (read-only)",
+    )
+    audit_chain_verify.add_argument("--chain", required=True, metavar="FILE")
+    audit_chain_verify.add_argument("--trusted-root", default=None)
+    audit_chain_verify.add_argument("--output", default=None)
+    audit_chain_verify.add_argument("--force", action="store_true")
+
+    release_readiness = subparsers.add_parser(
+        "research-release-readiness",
+        help="Report software/research/production release readiness (read-only)",
+    )
+    release_readiness.add_argument("--evidence", default=None, metavar="FILE")
+    release_readiness.add_argument("--output", default=None)
+    release_readiness.add_argument("--force", action="store_true")
 
     return parser
 
@@ -1414,6 +1492,132 @@ def _cmd_annotation_readiness(args: argparse.Namespace) -> int:
     return 0 if report["readiness"]["overall_status"] == "READY" else 2
 
 
+def _load_json_object(path: str, name: str) -> dict[str, Any]:
+    payload = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"{name} must be a JSON object")
+    return payload
+
+
+def _cmd_evaluation_metrics(args: argparse.Namespace) -> int:
+    payload = _load_json_object(args.samples, "samples")
+    labels = payload.get("labels")
+    scores = payload.get("scores")
+    if not isinstance(labels, list) or not isinstance(scores, list):
+        raise ValueError("samples must contain 'labels' and 'scores' lists")
+    report = binary_classification_metrics(labels, scores, threshold=args.threshold)
+    report["command"] = "evaluation-metrics"
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0
+
+
+def _cmd_evaluation_calibration(args: argparse.Namespace) -> int:
+    payload = _load_json_object(args.samples, "samples")
+    logits = payload.get("logits")
+    labels = payload.get("labels")
+    if not isinstance(logits, list) or not isinstance(labels, list):
+        raise ValueError("samples must contain 'logits' and 'labels' lists")
+    artifact = fit_temperature(
+        logits,
+        labels,
+        split_role=args.split_role,
+        checkpoint_sha256=args.checkpoint_sha256,
+        model_id=args.model_id,
+    )
+    report = {
+        "command": "evaluation-calibration",
+        "artifact": artifact.to_dict(),
+        "calibrated_summary": calibration_summary(
+            temperature_scale(logits, artifact.temperature).tolist(), labels
+        ),
+    }
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0
+
+
+def _cmd_evaluation_readiness(args: argparse.Namespace) -> int:
+    payload = _load_json_object(args.evidence, "evidence")
+    allowed = set(ResearchClaimEvidence.__dataclass_fields__)
+    unknown = sorted(set(payload) - allowed)
+    if unknown:
+        raise ValueError(f"unknown evidence fields: {', '.join(unknown)}")
+    assessment = assess_research_claim(ResearchClaimEvidence(**payload))
+    report = {
+        "command": "evaluation-readiness",
+        "assessment": assessment.to_dict(),
+    }
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0 if assessment.research_ready else 2
+
+
+def _cmd_provenance_validate(args: argparse.Namespace) -> int:
+    payload = _load_json_object(args.manifest, "manifest")
+    result = validate_provenance_payload(payload)
+    report = {"command": "provenance-validate", **result.to_dict()}
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0 if result.valid else 2
+
+
+def _cmd_checkpoint_audit(args: argparse.Namespace) -> int:
+    protected = None
+    if args.protected_sha256:
+        protected = {Path(args.checkpoint).name: args.protected_sha256}
+    audit = audit_checkpoint(
+        args.checkpoint,
+        base_dir=Path(args.base_dir) if args.base_dir else None,
+        protected_hashes=protected,
+    )
+    report = {"command": "checkpoint-audit", "audit": audit.to_dict()}
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0 if audit.integrity_status != "PROTECTED_HASH_MISMATCH" else 2
+
+
+def _cmd_audit_chain_verify(args: argparse.Namespace) -> int:
+    verification = inspect_audit_chain(
+        Path(args.chain), trusted_root=args.trusted_root
+    )
+    report = {"command": "audit-chain-verify", "verification": verification}
+    if args.output:
+        written = _write_new_json(report, Path(args.output), args.force)
+        report["output"] = str(written.resolve())
+    _print_json(report)
+    return 0 if verification["valid"] else 2
+
+
+def _cmd_research_release_readiness(args: argparse.Namespace) -> int:
+    if args.evidence:
+        values = _load_json_object(args.evidence, "evidence")
+        report = assess_release_readiness(
+            software=values.get("software", {}),
+            research=values.get("research", {}),
+            production=values.get("production", {}),
+        )
+    else:
+        report = current_release_readiness()
+    payload = {"command": "research-release-readiness", **report.to_dict()}
+    if args.output:
+        written = _write_new_json(payload, Path(args.output), args.force)
+        payload["output"] = str(written.resolve())
+    _print_json(payload)
+    research = report.level("RESEARCH_ARTIFACT_RELEASE")
+    return 0 if research.status == "READY" else 2
+
+
 _COMMANDS = {
     "validate": _cmd_validate,
     "audit": _cmd_audit,
@@ -1445,6 +1649,13 @@ _COMMANDS = {
     "annotation-audit": _cmd_annotation_audit,
     "annotation-leakage": _cmd_annotation_leakage,
     "annotation-readiness": _cmd_annotation_readiness,
+    "evaluation-metrics": _cmd_evaluation_metrics,
+    "evaluation-calibration": _cmd_evaluation_calibration,
+    "evaluation-readiness": _cmd_evaluation_readiness,
+    "provenance-validate": _cmd_provenance_validate,
+    "checkpoint-audit": _cmd_checkpoint_audit,
+    "audit-chain-verify": _cmd_audit_chain_verify,
+    "research-release-readiness": _cmd_research_release_readiness,
 }
 
 
