@@ -1,30 +1,197 @@
-import { artifactUrl } from "../config";
+import { useRef, useState } from "react";
+import Icon from "./Icon";
+import { SectionHeader, StatusPill, KeyValue, Alert, JsonTree } from "./ui";
+import ExplainabilityViewer from "./ExplainabilityViewer";
+import { formatFixed, humanizeKey, basename } from "../lib/format";
 
-const finite = (value) => typeof value === "number" && Number.isFinite(value);
+function RegionOverlay({ previewUrl, regions }) {
+  const [show, setShow] = useState(true);
+  const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const frameRef = useRef(null);
+  const dragRef = useRef(null);
 
-const formatNumber = (value) => (finite(value) ? value.toFixed(6) : "—");
-const formatScore = (value) => (finite(value) ? `${(value * 100).toFixed(1)}%` : "—");
+  if (!previewUrl || !regions.length) return null;
 
-function statusClass(status) {
-  return `status-pill status-${String(status || "unknown").toLowerCase().replace(/_/g, "-")}`;
+  const clampOffset = (next, nextScale) => {
+    const frame = frameRef.current;
+    if (!frame || nextScale <= 1) return { x: 0, y: 0 };
+    const maxX = (frame.clientWidth * (nextScale - 1)) / 2;
+    const maxY = (frame.clientHeight * (nextScale - 1)) / 2;
+    return {
+      x: Math.max(-maxX, Math.min(maxX, next.x)),
+      y: Math.max(-maxY, Math.min(maxY, next.y)),
+    };
+  };
+
+  const setZoom = (nextScale) => {
+    const clamped = Math.min(4, Math.max(1, nextScale));
+    setScale(clamped);
+    setOffset((current) => clampOffset(current, clamped));
+  };
+
+  const onPointerDown = (event) => {
+    if (scale <= 1) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = { startX: event.clientX - offset.x, startY: event.clientY - offset.y };
+    setDragging(true);
+  };
+
+  const onPointerMove = (event) => {
+    if (!dragging || !dragRef.current) return;
+    setOffset(
+      clampOffset(
+        { x: event.clientX - dragRef.current.startX, y: event.clientY - dragRef.current.startY },
+        scale,
+      ),
+    );
+  };
+
+  const endDrag = () => {
+    dragRef.current = null;
+    setDragging(false);
+  };
+
+  return (
+    <div className="region-overlay">
+      <div
+        ref={frameRef}
+        className={`region-overlay__frame zoom-stage ${scale > 1 ? "is-zoomed" : ""} ${dragging ? "is-dragging" : ""}`.trim()}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
+        <div
+          className="zoom-inner"
+          style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
+        >
+          <img src={previewUrl} alt="Uploaded image with heuristic region overlay" draggable={false} />
+          {show ? (
+            <svg
+              className="region-overlay__svg"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {regions.map((entry) => {
+                const box = entry.region || {};
+                const normalized = Array.isArray(box.normalized) && box.normalized.length === 4
+                  ? box.normalized
+                  : null;
+                if (!normalized) return null;
+                const [x1, y1, x2, y2] = normalized;
+                return (
+                  <rect
+                    key={entry.patch_id}
+                    x={x1 * 100}
+                    y={y1 * 100}
+                    width={(x2 - x1) * 100}
+                    height={(y2 - y1) * 100}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="0.5"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+            </svg>
+          ) : null}
+        </div>
+        <span className="zoom-readout" aria-hidden="true">{Math.round(scale * 100)}%</span>
+        <div className="zoom-toolbar" onPointerDown={(event) => event.stopPropagation()}>
+          <button type="button" className="icon-btn" aria-label="Zoom out" disabled={scale <= 1} onClick={() => setZoom(scale - 0.5)}>
+            <Icon name="minus" size={16} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Reset zoom" disabled={scale === 1} onClick={() => setZoom(1)}>
+            <Icon name="refresh" size={16} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Zoom in" disabled={scale >= 4} onClick={() => setZoom(scale + 0.5)}>
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="region-overlay__footer">
+        <p className="muted-note">
+          <Icon name="info" size={14} /> Heuristic patch ranking over image descriptors — not a
+          model-generated mask. Drag to pan when zoomed.
+        </p>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShow((current) => !current)}>
+          <Icon name={show ? "minus" : "plus"} size={14} />
+          {show ? "Hide boxes" : "Show boxes"}
+        </button>
+      </div>
+    </div>
+  );
 }
 
-function ScalarSummary({ values, title }) {
-  const entries = Object.entries(values || {}).filter(
-    ([key, value]) =>
-      !Array.isArray(value) &&
-      (typeof value === "number" || typeof value === "string" || typeof value === "boolean") &&
-      !key.endsWith("_shape"),
+function RegionsTable({ regions }) {
+  if (!regions.length) {
+    return (
+      <p className="muted-note">
+        No suspicious regions were reported. This does not establish that an image is authentic.
+      </p>
+    );
+  }
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <caption className="sr-only">Heuristic suspicious regions</caption>
+        <thead>
+          <tr>
+            <th scope="col">Patch</th>
+            <th scope="col">Region (x1, y1, x2, y2)</th>
+            <th scope="col" className="num">Anomaly score</th>
+            <th scope="col" className="num">Size</th>
+          </tr>
+        </thead>
+        <tbody>
+          {regions.map((entry) => {
+            const box = entry.region || {};
+            return (
+              <tr key={entry.patch_id}>
+                <td className="mono">{entry.patch_id}</td>
+                <td className="mono">
+                  {[box.x1, box.y1, box.x2, box.y2].every((value) => typeof value === "number")
+                    ? `${box.x1}, ${box.y1}, ${box.x2}, ${box.y2}`
+                    : "—"}
+                </td>
+                <td className="num mono">{formatFixed(entry.heuristic_anomaly_score, 6)}</td>
+                <td className="num mono">{box.width && box.height ? `${box.width}×${box.height}` : "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
+}
+
+function scalarFromMap(map) {
+  const entries = [];
+  if (!map || typeof map !== "object") return entries;
+  for (const [key, value] of Object.entries(map)) {
+    if (Array.isArray(value) && value.length === 1 && typeof value[0] === "number") {
+      entries.push([key, value[0]]);
+    } else if (typeof value === "number") {
+      entries.push([key, value]);
+    }
+  }
+  return entries;
+}
+
+function DescriptorGroup({ title, map }) {
+  const entries = scalarFromMap(map);
   if (!entries.length) return null;
   return (
     <div className="descriptor-group">
-      <h4>{title}</h4>
+      <h4>{humanizeKey(title)}</h4>
       <dl className="descriptor-grid">
         {entries.map(([key, value]) => (
-          <div className="descriptor-item" key={key}>
-            <dt>{key.replace(/_/g, " ")}</dt>
-            <dd>{finite(value) ? formatNumber(value) : String(value)}</dd>
+          <div key={key} className="descriptor-item">
+            <dt>{humanizeKey(key)}</dt>
+            <dd className="mono">{formatFixed(value, 6)}</dd>
           </div>
         ))}
       </dl>
@@ -32,276 +199,262 @@ function ScalarSummary({ values, title }) {
   );
 }
 
-function RegionOverlay({ regions, previewUrl, metadata }) {
-  if (!previewUrl) {
-    return (
-      <p className="muted-note">
-        Image preview is unavailable in this browser session; coordinates are listed below.
-      </p>
-    );
+function ExecutionTable({ execution }) {
+  const entries = Object.values(execution || {});
+  if (!entries.length) {
+    return <p className="muted-note">No component execution record was returned.</p>;
   }
-
   return (
-    <div className="region-overlay-frame">
-      <img src={previewUrl} alt="Original uploaded image with heuristic region overlays" />
-      {regions.map((item, index) => {
-        const box = item.region?.normalized;
-        if (!Array.isArray(box) || box.length !== 4 || !box.every(finite)) return null;
-        const [x1, y1, x2, y2] = box;
-        return (
-          <span
-            key={item.patch_id || `region-${index}`}
-            className="region-box"
-            style={{
-              left: `${x1 * 100}%`,
-              top: `${y1 * 100}%`,
-              width: `${(x2 - x1) * 100}%`,
-              height: `${(y2 - y1) * 100}%`,
-            }}
-            title={`Patch ${item.patch_id || index}: heuristic score ${formatScore(item.heuristic_anomaly_score)}`}
-          >
-            <span className="region-box-label">{index + 1}</span>
-          </span>
-        );
-      })}
-      <p className="overlay-caption">
-        Original pixel space · {metadata?.width || "—"} × {metadata?.height || "—"} ·
-        boxes are heuristic review aids, not manipulation masks.
-      </p>
+    <div className="table-wrap">
+      <table className="data-table data-table--compact">
+        <caption className="sr-only">Forensic component execution</caption>
+        <thead>
+          <tr>
+            <th scope="col">Component</th>
+            <th scope="col">Runtime</th>
+            <th scope="col">Implementation</th>
+            <th scope="col">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.name}>
+              <td className="mono">{entry.name}</td>
+              <td><StatusPill status={entry.status} /></td>
+              <td><StatusPill status={entry.implementation_status} /></td>
+              <td className="data-table__wrap">{entry.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-function RobustnessPreview({ preview }) {
-  if (!preview) return null;
-  if (preview.status !== "SUCCESS") {
-    return (
-      <section className="forensic-section" aria-labelledby="robustness-heading">
-        <h3 id="robustness-heading">Robustness preview</h3>
-        <p className="muted-note">
-          {preview.reason || "No transform preview was produced."} This is not a robustness metric.
-        </p>
-      </section>
-    );
-  }
-
-  const comparison = preview.comparison;
-  const lastTransform = preview.transforms?.[preview.transforms.length - 1] || {};
-  return (
-    <section className="forensic-section" aria-labelledby="robustness-heading">
-      <h3 id="robustness-heading">Robustness preview</h3>
-      <div className="robustness-preview-grid">
-        {preview.preview_url && (
-          <figure className="preview-figure">
-            <img src={artifactUrl(preview.preview_url)} alt="Transformed preview image" />
-            <figcaption>Transformed preview (source file unchanged)</figcaption>
-          </figure>
-        )}
-        <div className="robustness-metadata">
-          <dl className="descriptor-grid">
-            <div className="descriptor-item">
-              <dt>Transform</dt>
-              <dd>{lastTransform.name || "—"}</dd>
-            </div>
-            <div className="descriptor-item">
-              <dt>Seed</dt>
-              <dd>{lastTransform.seed ?? "—"}</dd>
-            </div>
-            <div className="descriptor-item">
-              <dt>Transform count</dt>
-              <dd>{preview.transform_count ?? "—"}</dd>
-            </div>
-            <div className="descriptor-item">
-              <dt>Before dimensions</dt>
-              <dd>{(preview.before_shape || []).slice(-2).join(" × ") || "—"}</dd>
-            </div>
-            <div className="descriptor-item">
-              <dt>After dimensions</dt>
-              <dd>{(preview.after_shape || []).slice(-2).join(" × ") || "—"}</dd>
-            </div>
-            <div className="descriptor-item">
-              <dt>Source immutable</dt>
-              <dd>{preview.source_immutable ? "Yes" : "No"}</dd>
-            </div>
-          </dl>
-          <details className="hash-details">
-            <summary>Reproducibility hashes</summary>
-            <p><strong>Before:</strong> <code>{preview.before_sha256 || "—"}</code></p>
-            <p><strong>After:</strong> <code>{preview.after_sha256 || "—"}</code></p>
-            <p><strong>Parameters:</strong> <code>{JSON.stringify(lastTransform.parameters || {})}</code></p>
-          </details>
-        </div>
-      </div>
-      {comparison && (
-        <div className="exploratory-comparison">
-          <h4>Exploratory prediction comparison</h4>
-          <p>
-            Original: <strong>{comparison.original?.prediction || "—"}</strong> ·
-            transformed: <strong>{comparison.transformed?.prediction || comparison.transformed?.status || "—"}</strong>
-          </p>
-          <p>Threshold: {comparison.threshold ?? "—"}</p>
-        </div>
-      )}
-      <p className="claim-boundary">{preview.claim_boundary}</p>
-    </section>
-  );
-}
-
-export default function ForensicReport({ result, previewUrl }) {
-  const forensics = result.forensics;
+export default function ForensicReport({ data, previewUrl }) {
+  const forensics = data?.forensics;
   if (!forensics) {
     return (
-      <section className="forensic-panel" aria-label="Forensic report">
-        <p className="muted-note">Forensic evidence was not requested for this analysis.</p>
-      </section>
+      <Alert tone="info" title="No forensic report">
+        <p>The analysis ran without the forensic evidence report. Re-run with forensic evidence enabled.</p>
+      </Alert>
     );
   }
 
-  const components = Object.values(result.components || {});
-  const regions = forensics.suspicious_regions || [];
+  const regions = Array.isArray(forensics.suspicious_regions) ? forensics.suspicious_regions : [];
+  const uncertainty = forensics.uncertainty || null;
+  const descriptors = forensics.descriptors || null;
+  const gradcam = forensics.gradcam || null;
+  const provenance = forensics.provenance || null;
+  const limitations = Array.isArray(forensics.limitations) ? forensics.limitations : [];
+  const processing = forensics.processing_config || null;
+  const robustness = data.robustness_preview || null;
   const metadata = forensics.input_metadata || {};
-  const descriptors = forensics.descriptors;
-  const uncertainty = forensics.uncertainty;
 
-  const exportReport = () => {
-    const safeName = String(result.filename || "analysis").replace(/[^A-Za-z0-9_.-]+/g, "_");
-    const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${safeName}_forensic_report.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
+  const frequency = descriptors?.frequency || null;
+  const spatial = descriptors?.spatial || null;
 
   return (
-    <section className="forensic-panel" aria-labelledby="forensics-heading">
-      <div className="forensic-panel-header">
-        <div>
-          <h2 id="forensics-heading">Forensic evidence review</h2>
-          <p className="claim-boundary">{forensics.claim_boundary}</p>
-        </div>
-        <button type="button" className="export-btn" onClick={exportReport}>
-          Export JSON
-        </button>
-      </div>
-
-      <section className="forensic-section" aria-labelledby="components-heading">
-        <h3 id="components-heading">Component availability</h3>
-        <p className="muted-note">
-          Runtime status describes this run. Implementation status describes the software capability.
-        </p>
-        <ul className="component-list">
-          {components.map((component) => (
-            <li className="component-item" key={component.name}>
-              <div className="component-item-head">
-                <strong>{component.name.replace(/_/g, " ")}</strong>
-                <span className={statusClass(component.status)}>{component.status}</span>
-              </div>
-              <p>{component.reason || "No reason supplied."}</p>
-              <small>Implementation: {component.implementation_status}</small>
-            </li>
-          ))}
-        </ul>
+    <div className="forensic-report">
+      <section className="report-section" aria-labelledby="report-gradcam">
+        <SectionHeader
+          id="report-gradcam"
+          eyebrow="Explainability"
+          title="Visual evidence — Grad-CAM"
+          description="What the model attended to for the FAKE-class logit. An attention aid, not proof of manipulation."
+        />
+        <ExplainabilityViewer
+          gradcam={gradcam}
+          previewUrl={previewUrl}
+          modelLabel={forensics.model_identity?.display_name || data.model}
+          modelId={forensics.model_identity?.model_id}
+          checkpointName={forensics.model_identity?.checkpoint || basename(data.checkpoint)}
+          explanationStatus={data.explanation_status}
+        />
       </section>
 
-      <section className="forensic-section" aria-labelledby="regions-heading">
-        <h3 id="regions-heading">Suspicious regions</h3>
-        <p className="claim-boundary">
-          Deterministic patch ranking for review only. These scores are not probabilities and
-          these boxes are not model-generated localization masks.
-        </p>
-        {regions.length ? (
-          <div className="region-layout">
-            <RegionOverlay regions={regions} previewUrl={previewUrl} metadata={metadata} />
-            <ol className="region-list">
-              {regions.map((item, index) => {
-                const region = item.region || {};
-                return (
-                  <li key={item.patch_id || `region-${index}`}>
-                    <strong>#{index + 1} · {item.patch_id || "region"}</strong>
-                    <span>heuristic score {formatScore(item.heuristic_anomaly_score)}</span>
-                    <span>
-                      x {region.x1 ?? "—"}–{region.x2 ?? "—"}, y {region.y1 ?? "—"}–{region.y2 ?? "—"}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        ) : (
-          <p className="muted-note">No suspicious regions were reported for this run.</p>
-        )}
+      <section className="report-section" aria-labelledby="report-components">
+        <SectionHeader
+          id="report-components"
+          eyebrow="Execution ledger"
+          title="Forensic components"
+          description="Every component declares its own implementation and runtime status. Unavailable components are shown, never silently omitted."
+        />
+        <ExecutionTable execution={forensics.component_availability?.execution} />
       </section>
 
-      {descriptors && (
-        <section className="forensic-section" aria-labelledby="descriptors-heading">
-          <h3 id="descriptors-heading">Frequency and spatial descriptors</h3>
-          <p className="claim-boundary">
-            Descriptive forensic features only; they are not predictions or proof of manipulation.
-          </p>
-          <div className="descriptor-columns">
-            <ScalarSummary values={descriptors.frequency} title="Frequency summary" />
-            <ScalarSummary values={descriptors.spatial} title="Spatial summary" />
-          </div>
-        </section>
-      )}
+      <section className="report-section" aria-labelledby="report-regions">
+        <SectionHeader
+          id="report-regions"
+          eyebrow="Heuristic localization"
+          title="Suspicious regions"
+          description="Deterministic patch-grid ranking. These boxes are review leads, not ground-truth manipulation masks."
+        />
+        <RegionOverlay previewUrl={previewUrl} regions={regions} />
+        <RegionsTable regions={regions} />
+        {forensics.suspicious_region_claim_boundary ? (
+          <p className="claim-note">{forensics.suspicious_region_claim_boundary}</p>
+        ) : null}
+      </section>
 
-      <section className="forensic-section" aria-labelledby="uncertainty-heading">
-        <h3 id="uncertainty-heading">Uncertainty and review</h3>
+      <section className="report-section" aria-labelledby="report-uncertainty">
+        <SectionHeader
+          id="report-uncertainty"
+          eyebrow="Review heuristic"
+          title="Uncertainty assessment"
+          description="A deterministic margin heuristic. Calibration is not implemented."
+        />
         {uncertainty ? (
-          <div className="uncertainty-summary">
-            <span className={statusClass(uncertainty.outcome)}>{uncertainty.outcome}</span>
-            <p>
-              Heuristic margin: {formatScore(uncertainty.heuristic_uncertainty)} ·
-              classifier confidence: {formatScore(uncertainty.classification_confidence)}
-            </p>
-            <ul>
-              {(uncertainty.reasons || []).map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-            <p className="claim-boundary">
-              Calibration status: {uncertainty.calibration_status || "NOT IMPLEMENTED"}.
-              This is not a calibrated probability.
-            </p>
-          </div>
-        ) : (
-          <p className="muted-note">Uncertainty review was not requested.</p>
-        )}
-      </section>
-
-      <section className="forensic-section" aria-labelledby="gradcam-heading">
-        <h3 id="gradcam-heading">Grad-CAM state</h3>
-        {forensics.gradcam?.status === "SUCCESS" ? (
           <>
-            <p>Grad-CAM artifact generated by the existing inference pipeline.</p>
-            <p className="claim-boundary">{forensics.gradcam.claim_boundary}</p>
+            <div className="uncertainty-banner">
+              <div>
+                <p className="eyebrow">Outcome</p>
+                <p className="uncertainty-banner__outcome">
+                  <StatusPill status={uncertainty.outcome} />
+                </p>
+              </div>
+              <div className="uncertainty-banner__metrics">
+                <div>
+                  <span className="metric-label">Heuristic uncertainty</span>
+                  <span className="metric-value mono">{formatFixed(uncertainty.heuristic_uncertainty, 6)}</span>
+                </div>
+                <div>
+                  <span className="metric-label">Calibrated</span>
+                  <span className="metric-value">{uncertainty.calibrated === false ? "No" : "—"}</span>
+                </div>
+                <div>
+                  <span className="metric-label">Calibration status</span>
+                  <span className="metric-value">{uncertainty.calibration_status || "—"}</span>
+                </div>
+              </div>
+            </div>
+            {Array.isArray(uncertainty.reasons) && uncertainty.reasons.length ? (
+              <ul className="evidence-list">
+                {uncertainty.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            ) : null}
           </>
         ) : (
-          <p className="muted-note">
-            {forensics.gradcam?.reason || "Grad-CAM was unavailable or not requested."}
-          </p>
+          <p className="muted-note">Uncertainty review was not requested for this run.</p>
         )}
       </section>
 
-      <RobustnessPreview preview={result.robustness_preview} />
-
-      <section className="forensic-section" aria-labelledby="limitations-heading">
-        <h3 id="limitations-heading">Limitations</h3>
-        <ul className="limitation-list">
-          {(result.limitations || []).map((limitation) => (
-            <li key={limitation}>{limitation}</li>
-          ))}
-        </ul>
+      <section className="report-section" aria-labelledby="report-descriptors">
+        <SectionHeader
+          id="report-descriptors"
+          eyebrow="Statistical summaries"
+          title="Frequency and spatial descriptors"
+          description="Whole-image descriptor summaries. They are not predictions, proof of manipulation or method attribution."
+        />
+        {descriptors ? (
+          <details className="disclosure">
+            <summary>Show descriptor values (research details)</summary>
+          <div className="descriptor-columns">
+            <div>
+              <h3 className="subhead">Frequency domain</h3>
+              {frequency?.maps ? (
+                Object.entries(frequency.maps).map(([name, map]) => (
+                  <DescriptorGroup key={name} title={name} map={map} />
+                ))
+              ) : (
+                <p className="muted-note">No frequency maps were returned.</p>
+              )}
+            </div>
+            <div>
+              <h3 className="subhead">Spatial domain</h3>
+              {spatial?.descriptors ? (
+                Object.entries(spatial.descriptors).map(([name, map]) => (
+                  <DescriptorGroup key={name} title={name} map={map} />
+                ))
+              ) : (
+                <p className="muted-note">No spatial descriptors were returned.</p>
+              )}
+            </div>
+          </div>
+          </details>
+        ) : (
+          <p className="muted-note">Descriptors were not requested for this run.</p>
+        )}
       </section>
 
-      <details className="structured-report">
-        <summary>Structured forensic report</summary>
-        <pre>{JSON.stringify(forensics, null, 2)}</pre>
-      </details>
-    </section>
+      {robustness ? (
+        <section className="report-section" aria-labelledby="report-robustness">
+          <SectionHeader
+            id="report-robustness"
+            eyebrow="Exploratory probe"
+            title="Robustness preview"
+            description={robustness.claim_boundary || "Deterministic transform probe, not a robustness benchmark."}
+          />
+          <KeyValue
+            columns={3}
+            items={[
+              { label: "Status", value: <StatusPill status={robustness.status} /> },
+              { label: "Transform", value: robustness.transform?.name || robustness.transform || "—" },
+              { label: "Seed", value: robustness.transform?.seed ?? "—", mono: true },
+            ]}
+          />
+          <details className="disclosure">
+            <summary>Transformed prediction comparison</summary>
+            <JsonTree data={robustness} defaultOpen={1} />
+          </details>
+        </section>
+      ) : null}
+
+      <section className="report-section" aria-labelledby="report-provenance">
+        <SectionHeader
+          id="report-provenance"
+          eyebrow="Audit trail"
+          title="Provenance and claim boundaries"
+          description="Where the result came from, and what it does not establish."
+        />
+        <div className="provenance-grid">
+          <div className="panel panel--inset">
+            <h3 className="subhead">Input</h3>
+            <KeyValue
+              columns={1}
+              items={[
+                { label: "Source reference", value: metadata.source_reference || "—", mono: true },
+                { label: "SHA-256", value: metadata.sha256 || "—", mono: true },
+                { label: "Color order", value: metadata.color_order || "—" },
+                { label: "Coordinate space", value: metadata.coordinate_space || "—" },
+                { label: "Preprocessing", value: processing?.classifier_preprocessing || "—" },
+              ]}
+            />
+          </div>
+          <div className="panel panel--inset">
+            <h3 className="subhead">Sources</h3>
+            <KeyValue
+              columns={1}
+              items={provenance
+                ? Object.entries(provenance).map(([key, value]) => ({
+                    label: humanizeKey(key),
+                    value: String(value),
+                  }))
+                : [{ label: "Provenance", value: "Not reported" }]}
+            />
+          </div>
+        </div>
+
+        {limitations.length ? (
+          <div className="limitations">
+            <h3 className="subhead">Stated limitations</h3>
+            <ul className="evidence-list">
+              {limitations.map((limitation) => (
+                <li key={limitation}>{limitation}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {processing ? (
+          <details className="disclosure">
+            <summary>Processing configuration</summary>
+            <JsonTree data={processing} defaultOpen={0} />
+          </details>
+        ) : null}
+      </section>
+    </div>
   );
 }

@@ -1,10 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>IndicDeepGuard Phase 0</title>
+    <meta
+      name="description"
+      content="IndicDeepGuard is a local, research-grade deepfake forensics workstation. Truth requires evidence: raw model output is separated from the evidence around it, and unimplemented capabilities stay visible."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0B0D10" />
+    <title>IndicDeepGuard · Truth requires evidence</title>
+    <script>
+      // Apply the persisted or system appearance before first paint to avoid a flash.
+      (function () {
+        try {
+          var stored = window.localStorage.getItem("idg.theme");
+          var theme = stored === "light" || stored === "dark"
+            ? stored
+            : window.matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark";
+          document.documentElement.setAttribute("data-theme", theme);
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "light" ? "#f5f2ec" : "#0b0d10");
+        } catch (error) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

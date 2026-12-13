@@ -142,6 +142,14 @@ def analyze_video_endpoint(
             clip_length=clip_length,
             stride=stride,
         )
+        # Auxiliary history only; persistence failures never affect this response.
+        from backend.persistence import record_analysis
+
+        record_analysis(
+            kind="video",
+            result=payload,
+            filename=getattr(file, "filename", None),
+        )
         return VideoAnalyzeResponse(**payload)
     except VideoApiError as exc:
         raise _http_error(exc.error_type, str(exc)) from exc

@@ -118,6 +118,11 @@ async def analyze(
             },
         )
 
+    # Auxiliary history only; persistence failures never affect this response.
+    from backend.persistence import record_analysis
+
+    record_analysis(kind="image", result=result)
+
     return AnalyzeResponse(**result)
 
 
