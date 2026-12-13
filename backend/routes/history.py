@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from backend.persistence import (
     create_research_contribution,
@@ -29,16 +30,30 @@ def _error(status_code: int, error_type: str, message: str) -> HTTPException:
     )
 
 
+def _persistence_error() -> HTTPException:
+    return _error(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "persistence_unavailable",
+        "Investigation history storage is unavailable or corrupt.",
+    )
+
+
 @router.get("/investigations")
 async def list_history(
     limit: int = Query(50, ge=1, le=200),
 ) -> Dict[str, Any]:
-    return {"investigations": list_investigations(limit=limit)}
+    try:
+        return {"investigations": list_investigations(limit=limit)}
+    except Exception as exc:
+        raise _persistence_error() from exc
 
 
 @router.get("/investigations/{investigation_id}")
 async def get_history_record(investigation_id: str) -> Dict[str, Any]:
-    record = get_investigation(investigation_id)
+    try:
+        record = get_investigation(investigation_id)
+    except Exception as exc:
+        raise _persistence_error() from exc
     if record is None:
         raise _error(
             status.HTTP_404_NOT_FOUND,
@@ -79,6 +94,10 @@ async def submit_contribution(request: Request) -> Dict[str, Any]:
             "invalid_contribution",
             str(exc),
         ) from exc
+    except Exception as exc:
+        raise _persistence_error() from exc
+    if record.pop("duplicate", False):
+        return JSONResponse(status_code=status.HTTP_200_OK, content=record)
     return record
 
 
@@ -86,7 +105,10 @@ async def submit_contribution(request: Request) -> Dict[str, Any]:
 async def list_contributions(
     limit: int = Query(50, ge=1, le=200),
 ) -> Dict[str, Any]:
-    return {"contributions": list_research_contributions(limit=limit)}
+    try:
+        return {"contributions": list_research_contributions(limit=limit)}
+    except Exception as exc:
+        raise _persistence_error() from exc
 
 
 __all__ = ["router"]

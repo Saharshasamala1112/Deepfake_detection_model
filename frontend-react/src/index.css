@@ -5310,6 +5310,12 @@ body.nav-open {
 
 .history-row:last-child { border-bottom: 0; }
 
+.history-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .history-row__file {
   overflow: hidden;
   text-overflow: ellipsis;

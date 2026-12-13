@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { analyzeImage, analyzeVideo, getHealth } from "../lib/api";
+import { analyzeImage, analyzeVideo, getHealth, getInvestigation } from "../lib/api";
 import {
   applyTheme,
   readThemePreference,
@@ -39,7 +39,24 @@ export function AppProvider({ children }) {
 
   const [health, setHealth] = useState({ state: "loading", data: null, error: null, checkedAt: null });
   const [analysis, setAnalysis] = useState(null);
+  const [persistedView, setPersistedView] = useState(null);
   const [videoAnalysis, setVideoAnalysis] = useState(null);
+
+  const openPersistedInvestigation = useCallback(async (id) => {
+    const record = await getInvestigation(id);
+    if (record?.result) {
+      setPersistedView({
+        result: record.result,
+        file: { name: record.filename || "" },
+        previewUrl: "",
+        elapsedMs: 0,
+        persistedId: record.id,
+      });
+    }
+    return record;
+  }, []);
+
+  const clearPersistedView = useCallback(() => setPersistedView(null), []);
 
   const previewRef = useRef("");
   const videoPreviewRef = useRef("");
@@ -167,9 +184,11 @@ export function AppProvider({ children }) {
       setMobileNavOpen,
       health,
       refreshHealth,
-      analysis,
+      analysis: persistedView ?? analysis,
       runImageAnalysis,
       clearAnalysis,
+      openPersistedInvestigation,
+      clearPersistedView,
       videoAnalysis,
       runVideoAnalysis,
       clearVideoAnalysis,
@@ -184,8 +203,11 @@ export function AppProvider({ children }) {
       health,
       refreshHealth,
       analysis,
+      persistedView,
       runImageAnalysis,
       clearAnalysis,
+      openPersistedInvestigation,
+      clearPersistedView,
       videoAnalysis,
       runVideoAnalysis,
       clearVideoAnalysis,

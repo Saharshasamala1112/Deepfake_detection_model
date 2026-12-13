@@ -4,7 +4,7 @@ import Icon from "../components/Icon";
 import ResultSummary from "../components/ResultSummary";
 import ForensicReport from "../components/ForensicReport";
 import { AnalysisPanel, SystemPanel } from "../components/EvidencePanelContent";
-import { PageHeader, SectionHeader, StatusPill, EmptyState, JsonTree, KeyValue } from "../components/ui";
+import { PageHeader, SectionHeader, StatusPill, EmptyState, JsonTree, KeyValue, Alert } from "../components/ui";
 import { useApp } from "../context/AppContext";
 import { capabilities as snapshotCapabilities, CAPABILITY_SNAPSHOT_SCHEMA } from "../data/capabilities";
 import { humanizeKey } from "../lib/format";
@@ -102,7 +102,7 @@ export function EvidenceExplorerEvidence() {
 }
 
 export default function EvidenceExplorer() {
-  const { analysis } = useApp();
+  const { analysis, clearPersistedView } = useApp();
   const [rawOpen, setRawOpen] = useState(false);
 
   const live = analysis?.result?.forensics?.component_availability;
@@ -114,11 +114,24 @@ export default function EvidenceExplorer() {
   return (
     <>
       <PageHeader
-        eyebrow="Evidence"
+        eyebrow="Investigations · Evidence"
         title="Evidence explorer"
         description="Inspect the exact evidence attached to the active analysis, including the backend's live capability declarations. Nothing on this page is inferred by the interface."
         actions={analysis ? <Link href="/reports" className="btn btn--secondary">Export report</Link> : null}
       />
+
+      {analysis?.persistedId ? (
+        <Alert tone="info" title={`Persisted investigation ${analysis.persistedId}`}>
+          <p>
+            Fetched from backend investigation history. Original media bytes are not stored, so
+            preview-dependent views may be unavailable; the Grad-CAM artifact refers to backend
+            artifact storage.{" "}
+            <button type="button" className="btn btn--ghost btn--sm" onClick={clearPersistedView}>
+              Clear persisted view
+            </button>
+          </p>
+        </Alert>
+      ) : null}
 
       {!analysis ? (
         <>
@@ -129,9 +142,9 @@ export default function EvidenceExplorer() {
               action={<Link href="/investigate/image" className="btn btn--primary">Run an image analysis</Link>}
             >
               <p>
-                Evidence is held in memory for this browser tab and is never persisted server-side.
-                A live run is required to inspect per-run component execution, regions and raw
-                response data.
+                Run a live analysis in this tab, or open a persisted investigation from
+                Overview → Investigation history. Persisted records hold metadata and results
+                only — never the original media bytes.
               </p>
             </EmptyState>
           </div>

@@ -84,6 +84,7 @@ const EDITORIAL = [
 ];
 
 function InvestigationHistory() {
+  const { openPersistedInvestigation } = useApp();
   const [records, setRecords] = useState([]);
   const [state, setState] = useState("loading");
 
@@ -136,11 +137,23 @@ function InvestigationHistory() {
                   <span className="muted-note"> · sigmoid {formatFixed(record.score, 4)}</span>
                 ) : null}
               </span>
-              {record.prediction ? (
-                <StatusPill status={record.prediction} label={`Model output · ${record.prediction}`} />
-              ) : (
-                <span className="muted-note">{record.status}</span>
-              )}
+              <span className="history-row__actions">
+                {record.prediction ? (
+                  <StatusPill status={record.prediction} label={`Model output · ${record.prediction}`} />
+                ) : (
+                  <span className="muted-note">{record.status}</span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={async () => {
+                    await openPersistedInvestigation(record.id);
+                    window.location.hash = "#/evidence";
+                  }}
+                >
+                  View
+                </button>
+              </span>
             </div>
           ))}
         </div>

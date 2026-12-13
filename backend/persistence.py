@@ -62,6 +62,10 @@ def _connect() -> sqlite3.Connection:
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(str(path), timeout=30)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA journal_mode=WAL")
     connection.execute("PRAGMA busy_timeout=30000")
@@ -291,6 +295,17 @@ def create_research_contribution(
     }
     with _LOCK, closing(_connect()) as connection:
         init_db_on(connection)
+        existing = connection.execute(
+            "SELECT * FROM research_contributions WHERE media_sha256 = ? "
+            "ORDER BY created_at ASC LIMIT 1",
+            (cleaned_sha,),
+        ).fetchone()
+        if existing is not None:
+            duplicate = dict(existing)
+            duplicate["training_eligible"] = bool(duplicate["training_eligible"])
+            duplicate["evaluation_eligible"] = bool(duplicate["evaluation_eligible"])
+            duplicate["duplicate"] = True
+            return duplicate
         connection.execute(
             """
             INSERT INTO research_contributions (
