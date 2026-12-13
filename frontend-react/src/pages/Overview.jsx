@@ -8,7 +8,7 @@ import { useApp } from "../context/AppContext";
 import { capabilities, CAPABILITY_SNAPSHOT_SCHEMA } from "../data/capabilities";
 import { datasets, datasetStatusCounts, registryMeta, dfdcPreview } from "../data/datasetRegistry";
 import { formatDateTime, basename, formatFixed } from "../lib/format";
-import { listInvestigations } from "../lib/api";
+import { listInvestigations, setInvestigationRetention } from "../lib/api";
 
 const capabilityById = (id) => capabilities.find((entry) => entry.id === id);
 
@@ -87,6 +87,19 @@ function InvestigationHistory() {
   const { openPersistedInvestigation } = useApp();
   const [records, setRecords] = useState([]);
   const [state, setState] = useState("loading");
+  const [operatorToken, setOperatorToken] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [adminError, setAdminError] = useState(null);
+
+  const load = () => {
+    return listInvestigations(10)
+      .then((payload) => {
+        setRecords(Array.isArray(payload?.investigations) ? payload.investigations : []);
+        setState("ready");
+      })
+      .catch(() => setState("unavailable"));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +117,22 @@ function InvestigationHistory() {
     };
   }, []);
 
+  const retentionAction = async (record, action) => {
+    setBusyId(record.id);
+    setAdminError(null);
+    try {
+      const reason =
+        action === "delete" ? "Deleted via investigation history (operator action)" : undefined;
+      await setInvestigationRetention(record.id, action, reason, operatorToken.trim());
+      if (action === "delete") setConfirmDeleteId(null);
+      await load();
+    } catch (caught) {
+      setAdminError(caught?.message || "Retention action failed.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <section className="panel" aria-labelledby="investigation-history">
       <SectionHeader
@@ -113,6 +142,29 @@ function InvestigationHistory() {
         description="Completed analyses recorded by this backend. Media bytes are not stored; only metadata, hashes and path-stripped results persist."
         actions={<Link href="/evidence" className="btn btn--ghost btn--sm">Evidence explorer</Link>}
       />
+      <div className="form-row">
+        <label className="field">
+          <span className="field__label">Operator token (retention actions)</span>
+          <input
+            type="password"
+            value={operatorToken}
+            onChange={(event) => setOperatorToken(event.target.value)}
+            placeholder="Backend INDICDEEPGUARD_ADMIN_TOKEN"
+            autoComplete="off"
+            spellCheck="false"
+          />
+          <span className="field__hint">
+            Held in memory only for these requests. Without a configured backend admin token,
+            archive/delete stay disabled server-side (fail-closed). Deleting a record deletes its
+            stored metadata/result — original uploads were never stored.
+          </span>
+        </label>
+      </div>
+      {adminError ? (
+        <Alert tone="danger" title="Retention action failed">
+          <p>{adminError}</p>
+        </Alert>
+      ) : null}
       {state === "loading" ? (
         <p className="muted-note">Loading persisted investigations…</p>
       ) : state === "unavailable" ? (
@@ -153,6 +205,57 @@ function InvestigationHistory() {
                 >
                   View
                 </button>
+                {record.retention_state === "ARCHIVED" ? (
+                  <StatusPill status="ARCHIVED" tone="neutral" />
+                ) : null}
+                {record.retention_state === "ARCHIVED" ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    disabled={busyId === record.id}
+                    onClick={() => retentionAction(record, "restore")}
+                  >
+                    Restore
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    disabled={busyId === record.id}
+                    onClick={() => retentionAction(record, "archive")}
+                  >
+                    Archive
+                  </button>
+                )}
+                {confirmDeleteId === record.id ? (
+                  <>
+                    <span className="muted-note">Delete this record?</span>
+                    <button
+                      type="button"
+                      className="btn btn--danger btn--sm"
+                      disabled={busyId === record.id}
+                      onClick={() => retentionAction(record, "delete")}
+                    >
+                      Confirm delete
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    disabled={busyId === record.id}
+                    onClick={() => setConfirmDeleteId(record.id)}
+                  >
+                    Delete
+                  </button>
+                )}
               </span>
             </div>
           ))}

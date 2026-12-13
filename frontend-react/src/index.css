@@ -5312,8 +5312,11 @@ body.nav-open {
 
 .history-row__actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .history-row__file {

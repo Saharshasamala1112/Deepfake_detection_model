@@ -5,7 +5,7 @@ import { GovernancePanel, SystemPanel } from "../components/EvidencePanelContent
 import { datasets, registryMeta, datasetStatusCounts, dfdcPreview } from "../data/datasetRegistry";
 import { downloadDatasetReport } from "../lib/report";
 import { humanizeKey } from "../lib/format";
-import { submitResearchContribution, listResearchContributions } from "../lib/api";
+import { submitResearchContribution, listResearchContributions, reviewContribution, listAuditEvents, registerEvidenceRecord, listEvidenceRecords } from "../lib/api";
 
 export function DatasetLabEvidence() {
   return (
@@ -91,6 +91,192 @@ function DatasetDetail({ dataset }) {
   );
 }
 
+const PERMITTED_USES = ["research", "training", "evaluation", "redistribution", "derivative_dataset", "publication", "commercial"];
+
+function EvidenceRegistryPanel() {
+  const [token, setToken] = useState("");
+  const [form, setForm] = useState({
+    evidence_type: "LICENCE",
+    issuer: "",
+    title: "",
+    source_ref: "",
+    content_sha256: "",
+    issued_at: "",
+    expires_at: "",
+    restrictions: "",
+    dataset_id: "",
+    local_path: "",
+  });
+  const [uses, setUses] = useState(["research", "training"]);
+  const [records, setRecords] = useState([]);
+  const [message, setMessage] = useState(null);
+  const [pending, setPending] = useState(false);
+
+  const load = () => {
+    listEvidenceRecords(20)
+      .then((payload) => setRecords(Array.isArray(payload?.evidence_records) ? payload.evidence_records : []))
+      .catch(() => setRecords([]));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const set = (name, value) => setForm((current) => ({ ...current, [name]: value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setPending(true);
+    setMessage(null);
+    try {
+      const record = await registerEvidenceRecord(
+        {
+          ...form,
+          source_ref: form.source_ref || undefined,
+          issued_at: form.issued_at || undefined,
+          expires_at: form.expires_at || undefined,
+          restrictions: form.restrictions || undefined,
+          dataset_id: form.dataset_id || undefined,
+          local_path: form.local_path || undefined,
+          permitted_uses: uses,
+        },
+        token.trim(),
+      );
+      setMessage({
+        tone: "success",
+        text: `Registered ${record.id} (${record.evidence_type}) — verification: ${record.verification_status}. Use this ID as the review evidence reference.`,
+      });
+      load();
+    } catch (caught) {
+      setMessage({ tone: "danger", text: caught?.message || "Evidence registration refused." });
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="panel" aria-labelledby="evidence-registry">
+      <SectionHeader
+        id="evidence-registry"
+        eyebrow="Evidence verification"
+        title="Evidence records (fail-closed)"
+        description="Approval requires references that resolve to records here: unexpired, hash-verified where a local file is bound, with explicit permitted uses. A non-empty string is not evidence."
+      />
+      <form onSubmit={submit}>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">Operator token</span>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Backend INDICDEEPGUARD_ADMIN_TOKEN" autoComplete="off" spellCheck="false" />
+          </label>
+          <label className="field">
+            <span className="field__label">Evidence type</span>
+            <select value={form.evidence_type} onChange={(e) => set("evidence_type", e.target.value)}>
+              <option value="LICENCE">Licence</option>
+              <option value="PROVENANCE">Provenance</option>
+              <option value="CONSENT">Consent</option>
+              <option value="AUTHORIZATION">Authorization</option>
+              <option value="ANNOTATION">Annotation</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </label>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">Issuer / owner</span>
+            <input value={form.issuer} onChange={(e) => set("issuer", e.target.value)} required placeholder="Who issued/owns this evidence?" />
+          </label>
+          <label className="field">
+            <span className="field__label">Title</span>
+            <input value={form.title} onChange={(e) => set("title", e.target.value)} required placeholder="Document title" />
+          </label>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">Content SHA-256</span>
+            <input className="mono" value={form.content_sha256} onChange={(e) => set("content_sha256", e.target.value)} required placeholder="64 hex characters" />
+          </label>
+          <label className="field">
+            <span className="field__label">Source reference</span>
+            <input value={form.source_ref} onChange={(e) => set("source_ref", e.target.value)} placeholder="Acquisition/source descriptor" />
+          </label>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">Issued at (ISO, optional)</span>
+            <input value={form.issued_at} onChange={(e) => set("issued_at", e.target.value)} placeholder="2026-01-01" />
+          </label>
+          <label className="field">
+            <span className="field__label">Expires at (ISO, optional)</span>
+            <input value={form.expires_at} onChange={(e) => set("expires_at", e.target.value)} placeholder="Leave blank only if no expiry is stated" />
+          </label>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">Dataset ID (optional)</span>
+            <input value={form.dataset_id} onChange={(e) => set("dataset_id", e.target.value)} placeholder="Registry dataset id" />
+          </label>
+          <label className="field">
+            <span className="field__label">Local evidence path (optional)</span>
+            <input className="mono" value={form.local_path} onChange={(e) => set("local_path", e.target.value)} placeholder="Relative to controlled evidence dir; hash must match" />
+          </label>
+        </div>
+        <fieldset className="options">
+          <legend>Permitted uses (licence evidence)</legend>
+          <div className="options__grid">
+            {PERMITTED_USES.map((use) => (
+              <label key={use} className="toggle">
+                <input
+                  type="checkbox"
+                  checked={uses.includes(use)}
+                  onChange={(e) =>
+                    setUses((current) =>
+                      e.target.checked ? [...current, use] : current.filter((item) => item !== use),
+                    )
+                  }
+                />
+                <span className="toggle__box" aria-hidden="true"><Icon name="check" size={12} /></span>
+                <span className="toggle__text"><span className="toggle__label">{use}</span></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {message ? (
+          <Alert tone={message.tone} title={message.tone === "success" ? "Evidence registered" : "Registration refused"}>
+            <p>{message.text}</p>
+          </Alert>
+        ) : null}
+        <div className="form-actions">
+          <button type="submit" className="btn btn--primary" disabled={pending}>
+            {pending ? "Registering…" : "Register evidence"}
+          </button>
+        </div>
+      </form>
+      <div className="side-note">
+        <h3>Registered evidence</h3>
+        {records.length === 0 ? (
+          <p>No evidence records registered in this deployment.</p>
+        ) : (
+          records.map((record) => (
+            <div key={record.id} className="history-row">
+              <span className="mono">{record.id}</span>
+              <StatusPill
+                status={record.verification_status}
+                tone={record.verification_status === "VERIFIED" ? "success" : record.verification_status === "EXPIRED" ? "danger" : "warning"}
+              />
+              <span className="history-row__file">
+                <span className="mono">{record.evidence_type}</span> · {record.title} · {record.issuer}
+                {(record.permitted_uses || []).length ? ` · uses: ${record.permitted_uses.join(", ")}` : ""}
+                {record.expires_at ? ` · expires ${record.expires_at}` : ""}
+              </span>
+              <span className="mono muted-note">{record.content_sha256?.slice(0, 12)}…</span>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
 function ResearchContributionPanel() {
   const [form, setForm] = useState({
     filename: "",
@@ -104,6 +290,23 @@ function ResearchContributionPanel() {
   const [message, setMessage] = useState(null);
   const [records, setRecords] = useState([]);
   const [historyState, setHistoryState] = useState("loading");
+  const [adminToken, setAdminToken] = useState("");
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [reviewForm, setReviewForm] = useState({
+    decision: "NEEDS_MORE_INFORMATION",
+    reviewer: "",
+    reason: "",
+    provenance_ref: "",
+    licence_evidence_ref: "",
+  });
+  const [reviewPending, setReviewPending] = useState(false);
+  const [auditEvents, setAuditEvents] = useState([]);
+
+  const loadAudit = () => {
+    listAuditEvents(10)
+      .then((payload) => setAuditEvents(Array.isArray(payload?.events) ? payload.events : []))
+      .catch(() => setAuditEvents([]));
+  };
 
   const load = () => {
     listResearchContributions(10)
@@ -116,7 +319,32 @@ function ResearchContributionPanel() {
 
   useEffect(() => {
     load();
+    loadAudit();
   }, []);
+
+  const submitReview = async (event) => {
+    event.preventDefault();
+    if (!reviewTarget) return;
+    setReviewPending(true);
+    setMessage(null);
+    try {
+      const updated = await reviewContribution(reviewTarget, reviewForm, adminToken.trim());
+      setMessage({
+        tone: "success",
+        text: `Review recorded: ${updated.id} is now ${updated.status}. Training eligible: ${updated.training_eligible ? "yes" : "no"}. Approval alone never makes a dataset experiment-ready.`,
+      });
+      setReviewTarget(null);
+      load();
+      loadAudit();
+    } catch (caught) {
+      setMessage({
+        tone: "danger",
+        text: caught?.message || "The review action was refused by the backend.",
+      });
+    } finally {
+      setReviewPending(false);
+    }
+  };
 
   const set = (name, value) => setForm((current) => ({ ...current, [name]: value }));
 
@@ -212,8 +440,88 @@ function ResearchContributionPanel() {
           <p>No research contributions have been recorded in this deployment.</p>
         ) : (
           records.map((record) => (
-            <p key={record.id} className="mono">
-              {record.id} · {record.filename} · {record.status} · training eligible: {record.training_eligible ? "yes" : "no"}
+            <div key={record.id} className="history-row">
+              <span className="mono">{record.id}</span>
+              <StatusPill status={record.status} />
+              <span className="history-row__file mono" title={record.filename}>
+                {record.filename} · training eligible: {record.training_eligible ? "yes" : "no"}
+                {record.reviewed_by ? ` · reviewed by ${record.reviewed_by}` : ""}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setReviewTarget(record.id === reviewTarget ? null : record.id)}
+              >
+                {record.id === reviewTarget ? "Close review" : "Review"}
+              </button>
+            </div>
+          ))
+        )}
+
+        {reviewTarget ? (
+          <form onSubmit={submitReview} className="side-note">
+            <h3>Review {reviewTarget}</h3>
+            <div className="form-row">
+              <label className="field">
+                <span className="field__label">Operator token</span>
+                <input
+                  type="password"
+                  value={adminToken}
+                  onChange={(e) => setAdminToken(e.target.value)}
+                  placeholder="Backend INDICDEEPGUARD_ADMIN_TOKEN"
+                  autoComplete="off"
+                  spellCheck="false"
+                />
+                <span className="field__hint">Memory-only. Server enforces it; unset token = review disabled.</span>
+              </label>
+              <label className="field">
+                <span className="field__label">Reviewer</span>
+                <input value={reviewForm.reviewer} onChange={(e) => setReviewForm((c) => ({ ...c, reviewer: e.target.value }))} required placeholder="Reviewer identity/reference" />
+              </label>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span className="field__label">Decision</span>
+                <select value={reviewForm.decision} onChange={(e) => setReviewForm((c) => ({ ...c, decision: e.target.value }))}>
+                  <option value="NEEDS_MORE_INFORMATION">Needs more information</option>
+                  <option value="APPROVED">Approved (requires evidence refs)</option>
+                  <option value="REJECTED">Rejected (requires reason)</option>
+                  <option value="SUSPENDED">Suspended (requires reason)</option>
+                  <option value="WITHDRAWN">Withdrawn</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field__label">Reason</span>
+                <input value={reviewForm.reason} onChange={(e) => setReviewForm((c) => ({ ...c, reason: e.target.value }))} placeholder="Required for reject/suspend" />
+              </label>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span className="field__label">Provenance evidence ref</span>
+                <input value={reviewForm.provenance_ref} onChange={(e) => setReviewForm((c) => ({ ...c, provenance_ref: e.target.value }))} placeholder="Registered EVD-… id required to approve" />
+              </label>
+              <label className="field">
+                <span className="field__label">Licence evidence ref</span>
+                <input value={reviewForm.licence_evidence_ref} onChange={(e) => setReviewForm((c) => ({ ...c, licence_evidence_ref: e.target.value }))} placeholder="Registered EVD-… id (research+training) to approve" />
+              </label>
+            </div>
+            <div className="form-actions">
+              <button type="submit" className="btn btn--primary" disabled={reviewPending}>
+                {reviewPending ? "Recording review…" : "Record review decision"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        <h3 style={{ marginTop: 18 }}>Audit history</h3>
+        {auditEvents.length === 0 ? (
+          <p>No governance audit events recorded yet.</p>
+        ) : (
+          auditEvents.map((event) => (
+            <p key={event.id} className="mono">
+              {event.created_at?.slice(0, 10)} · {event.action} · {event.entity_id}
+              {event.from_state ? ` · ${event.from_state} → ${event.to_state}` : ` · ${event.to_state}`}
+              {event.reason ? ` · ${event.reason}` : ""}
             </p>
           ))
         )}
@@ -392,6 +700,8 @@ export default function DatasetLab() {
       </section>
 
       <ResearchContributionPanel />
+
+      <EvidenceRegistryPanel />
 
       <Alert tone="warning" title="Governance is not a formality">
         <p>

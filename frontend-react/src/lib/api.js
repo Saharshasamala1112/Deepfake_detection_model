@@ -171,6 +171,44 @@ export function listResearchContributions(limit = 20, signal) {
   return requestJson(`${API_BASE_URL}/research/contributions?limit=${limit}`, { signal });
 }
 
+function adminJson(path, token, payload) {
+  return requestJson(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function setInvestigationRetention(id, action, reason, token) {
+  return adminJson(`/investigations/${encodeURIComponent(id)}/retention`, token, { action, reason });
+}
+
+export function reviewContribution(id, payload, token) {
+  return adminJson(`/research/contributions/${encodeURIComponent(id)}/review`, token, payload);
+}
+
+export function listAuditEvents(limit = 20, entityType, entityId, signal) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (entityType) params.set("entity_type", entityType);
+  if (entityId) params.set("entity_id", entityId);
+  return requestJson(`${API_BASE_URL}/audit-events?${params.toString()}`, { signal });
+}
+
+export function getReadiness(signal) {
+  return requestJson(`${API_BASE_URL}/research/readiness`, { signal });
+}
+
+export function registerEvidenceRecord(payload, token) {
+  return adminJson("/evidence-records", token, payload);
+}
+
+export function listEvidenceRecords(limit = 20, signal) {
+  return requestJson(`${API_BASE_URL}/evidence-records?limit=${limit}`, { signal });
+}
+
 export function artifactUrl(path) {
   if (!path) return "";
   if (/^https?:\/\//i.test(path)) return path;

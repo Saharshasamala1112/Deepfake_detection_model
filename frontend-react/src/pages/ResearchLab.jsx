@@ -1,10 +1,12 @@
+import { useEffect, useState } from "react";
 import { Link } from "../components/Link";
 import Icon from "../components/Icon";
 import { PageHeader, SectionHeader, Alert, StatusPill, KeyValue, EmptyState } from "../components/ui";
 import { SystemPanel, GovernancePanel, ClaimBoundaryPanel } from "../components/EvidencePanelContent";
 import { useApp } from "../context/AppContext";
 import { datasets, datasetStatusCounts, registryMeta } from "../data/datasetRegistry";
-import { basename } from "../lib/format";
+import { basename, shortHash } from "../lib/format";
+import { getReadiness } from "../lib/api";
 
 const CLAIM_STATUSES = [
   ["SOFTWARE_TEST_ONLY", "Only software fixtures are available; no research data claim is possible."],
@@ -42,6 +44,97 @@ export function ResearchLabEvidence() {
       <GovernancePanel />
       <ClaimBoundaryPanel />
     </>
+  );
+}
+
+function ReadinessPanel() {
+  const [report, setReport] = useState(null);
+  const [state, setState] = useState("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    getReadiness()
+      .then((payload) => {
+        if (!cancelled) {
+          setReport(payload);
+          setState("ready");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setState("unavailable");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <section className="panel" aria-labelledby="readiness-live">
+      <SectionHeader
+        id="readiness-live"
+        eyebrow="Live backend report"
+        title="Experiment readiness (fail-closed)"
+        description="Computed by the backend from the registry, consent ledger and checkpoint integrity. A schema-valid configuration is not authorization."
+        actions={
+          report ? (
+            <StatusPill status={report.ready ? "READY" : "BLOCKED"} label={report.ready ? "Ready" : "Not ready"} />
+          ) : null
+        }
+      />
+      {state === "loading" ? (
+        <p className="muted-note">Loading live readiness gates…</p>
+      ) : state === "unavailable" || !report ? (
+        <p className="muted-note">
+          The live readiness report is unavailable on the currently running backend build.
+          Gates below remain blocked by default.
+        </p>
+      ) : (
+        <>
+          <div className="gate-list">
+            {report.gates.map((gate) => (
+              <div className="gate-list__body" key={gate.id} style={{ padding: "10px 12px", borderBottom: "1px solid var(--border)" }}>
+                <div className="gate-list__status">
+                  <strong className="mono">{gate.id}</strong>
+                  <StatusPill status={gate.status} />
+                </div>
+                <p className="gate-list__description">{gate.detail}</p>
+                {gate.failure_reason ? (
+                  <p className="gate-list__description">Blocking reason: {gate.failure_reason}</p>
+                ) : null}
+                {gate.evidence_refs?.length ? (
+                  <p className="gate-list__description mono">
+                    Evidence: {gate.evidence_refs.join(" · ")}
+                  </p>
+                ) : null}
+                <p className="gate-list__description mono">
+                  Method: {gate.verification_method} · checked {gate.checked_at?.slice(0, 10)} · {gate.dataset_version}
+                </p>
+              </div>
+            ))}
+          </div>
+          <KeyValue
+            columns={2}
+            items={[
+              { label: "Contributions recorded", value: String(report.contributions?.total ?? 0) },
+              {
+                label: "By status",
+                value: Object.entries(report.contributions?.by_status || {})
+                  .map(([key, value]) => `${key}: ${value}`)
+                  .join(" · ") || "none",
+                mono: true,
+              },
+              {
+                label: "best_model.pth SHA-256",
+                value: shortHash(report.phase2_training_readiness?.checkpoint_integrity_snapshot?.["best_model.pth"]?.sha256, 16),
+                mono: true,
+              },
+              { label: "Real-data training", value: report.phase2_training_readiness?.real_dataset_training || "—", mono: true },
+            ]}
+          />
+          <p className="claim-note">{report.note}</p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -194,6 +287,8 @@ export default function ResearchLab() {
           </p>
         </section>
       </div>
+
+      <ReadinessPanel />
 
       <section className="panel claim-panel" aria-labelledby="research-boundary">
         <SectionHeader id="research-boundary" eyebrow="Claim boundary" title="What this workstation will not do" />
